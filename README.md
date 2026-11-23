@@ -7,6 +7,10 @@ is to rebuild Ascon from the published description alone (without porting the re
 existing libraries) and to check that it gives the same results as the paper and the official
 Known-Answer Tests (KATs).
 
+As an extension, the same codebase also implements the **NIST SP 800-232** (August 2025) standard
+versions, **Ascon-AEAD128** and **Ascon-Hash256**, which differ from v1.2 in byte order, padding,
+domain separation and IVs (see [`docs/version-differences.md`](docs/version-differences.md)).
+
 ## Paper
 
 [1] C. Dobraunig, M. Eichlseder, F. Mendel, and M. Schläffer, "Ascon v1.2: Lightweight
@@ -46,7 +50,7 @@ Two implementations are included:
 The mode code (`src/aead.ts`, `src/hash.ts`) is written once. Everything that differs between
 specification versions (byte order, padding, domain separation) lives in small version-aware
 helpers in `src/version-helpers.ts`, and the parameters live in `src/variants.ts`. NIST SP 800-232
-(Milestone 3) will add a new branch to each helper instead of a second copy of the mode.
+(Milestone 3) adds one branch to each helper instead of a second copy of the mode.
 
 ### Usage
 
@@ -97,14 +101,85 @@ The full report, with tamper, round-trip, boundary and permutation-call results,
 shorter than the rate takes exactly two p^12 calls and no p^b calls. The tests measure this by
 passing a counting permutation into the internal mode code, without any counter inside `permute()`.
 
+## Milestone 3: NIST SP 800-232 (Ascon-AEAD128 and Ascon-Hash256)
+
+| Variant | Specification | Rate | p^a / p^b | IV (x0) |
+| --- | --- | --- | --- | --- |
+| Ascon-AEAD128 | NIST SP 800-232 | 16 bytes | p^12 / p^8 | `00001000808c0001` |
+| Ascon-Hash256 | NIST SP 800-232 | 8 bytes | p^12 | `0000080100cc0002` |
+
+The permutation is identical to v1.2 (`src/permutation.ts` is unchanged). SP 800-232 differs in
+byte order (little-endian), padding byte (`0x01` instead of `0x80`), domain-separation bit (top bit
+of x4 instead of the bottom bit) and IVs. Each difference is one `case "sp800-232"` branch in
+`src/version-helpers.ts` or a field in `src/variants.ts`; `encrypt`, `decrypt` and the hash sponge
+are shared by both versions. [`docs/version-differences.md`](docs/version-differences.md) explains
+every difference, why it changes the KATs, and where it is handled.
+
+### Usage (SP 800-232)
+
+```ts
+import { encrypt, decrypt, asconHash256, ASCON_AEAD128_SP800_232, bytesToHex, hexToBytes } from "./src/index.js";
+
+const key = hexToBytes("000102030405060708090A0B0C0D0E0F");
+const nonce = hexToBytes("101112131415161718191A1B1C1D1E1F");
+const ad = new TextEncoder().encode("header v1");
+const plaintext = new TextEncoder().encode("hello ascon");
+
+const sealed = encrypt(ASCON_AEAD128_SP800_232, key, nonce, ad, plaintext);
+console.log(bytesToHex(sealed));
+// FDD23EF0B8E8528CEA4B2F4FB56A4CABD8B71D9EF0E19E08A1FFEF
+
+const opened = decrypt(ASCON_AEAD128_SP800_232, key, nonce, ad, sealed);
+console.log(opened === null ? "REJECTED" : new TextDecoder().decode(opened)); // hello ascon
+
+sealed[0] ^= 1;
+console.log(decrypt(ASCON_AEAD128_SP800_232, key, nonce, ad, sealed)); // null
+
+console.log(bytesToHex(asconHash256(new TextEncoder().encode("abc"))));
+// 45AA03431C3C829B3B066F33E844B0CC4D20A45AF92D3DCFDF34F40FC20935CF
+```
+
+The two versions are **not interchangeable**: the same key, nonce, AD and plaintext give a
+completely different ciphertext and tag, and a v1.2 ciphertext does not decrypt under
+`ASCON_AEAD128_SP800_232` (or the reverse). `asconHash` (v1.2) and `asconHash256` give different
+digests. Input validation accepts exactly three AEAD variants: `ASCON_128_V12`, `ASCON_128A_V12`
+and `ASCON_AEAD128_SP800_232`.
+
+### KAT results (all five sets)
+
+| Variant | Specification | KAT source | Records | Passed | Failed |
+| --- | --- | --- | --- | --- | --- |
+| Ascon-128 | Ascon v1.2 | ascon-c tag `v1.2.8` | 1089 | 1089 | 0 |
+| Ascon-128a | Ascon v1.2 | ascon-c tag `v1.2.8` | 1089 | 1089 | 0 |
+| Ascon-Hash | Ascon v1.2 | ascon-c tag `v1.2.8` | 1025 | 1025 | 0 |
+| Ascon-AEAD128 | NIST SP 800-232 | ascon-c commit `446347f2` | 1089 | 1089 | 0 |
+| Ascon-Hash256 | NIST SP 800-232 | ascon-c commit `446347f2` | 1025 | 1025 | 0 |
+| **Total** | | | **5317** | **5317** | **0** |
+
+The SP 800-232 files are pinned to commit `446347f21b209f3921c65ece70027c366cbe1693`, because the
+`v1.3.0` tag does not contain them (see `test/kat/sp800-232/SOURCE.md`). Full results, including
+tamper / wrong-key / round-trip / boundary / permutation-call / cross-version tests, are in
+`reports/milestone-3.md` (regenerate with `npm run report:m3`).
+
+### Out of scope
+
+These SP 800-232 features are **not implemented**:
+
+- tag truncation
+- nonce masking
+- Ascon-XOF128
+- Ascon-CXOF128
+
 ## Project layout
 
 ```
+docs/
+  version-differences.md v1.2 vs SP 800-232: every difference, why the KATs differ, where it is handled
 src/
-  index.ts               public API (encrypt, decrypt, asconHash, variants, hex helpers)
-  aead.ts                Ascon-128 / Ascon-128a encryption and decryption
-  hash.ts                Ascon-Hash
-  variants.ts            parameter sets (rate, rounds, IV) for each variant
+  index.ts               public API (encrypt, decrypt, asconHash, asconHash256, variants, hex helpers)
+  aead.ts                shared AEAD mode: Ascon-128, Ascon-128a, Ascon-AEAD128
+  hash.ts                shared hash sponge: Ascon-Hash, Ascon-Hash256
+  variants.ts            parameter sets (rate, rounds, IV) for each variant + validation
   version-helpers.ts     byte order, padding, domain separation (one branch per spec version)
   constants.ts           round constants, rotation amounts, round-count helpers
   permutation.ts         main permutation (32-bit hi/lo halves)
@@ -115,12 +190,16 @@ test/
   kat.test.ts            Milestone 2: every official KAT record + KAT parser tests
   aead.test.ts           Milestone 2: tamper, wrong key, round-trip, boundary, call count, validation
   hash.test.ts           Milestone 2: hash initial state, call count, input handling
-  helpers/               KAT parser, seeded RNG, byte comparison, counting permutation
-  kat/v1.2/              official KAT files + SOURCE.md
+  sp800-232.test.ts      Milestone 3: SP 800-232 KATs, Hash256 self-test, properties, helpers, validation
+  cross-version.test.ts  Milestone 3: v1.2 vs SP 800-232 differ; no cross-decryption; shared permutation
+  helpers/               KAT parser, seeded RNG, byte comparison, counting permutation, AEAD property tests
+  kat/v1.2/              official v1.2 KAT files + SOURCE.md (ascon-c tag v1.2.8)
+  kat/sp800-232/         official SP 800-232 KAT files + SOURCE.md (ascon-c commit 446347f2)
 scripts/
   selftest.ts            prints the paper self-test as a table
-  verify-kats.ts         downloads (if missing) and verifies the KAT files
+  verify-kats.ts         downloads (if missing) and verifies all KAT files
   report-m2.ts           runs the suite and writes reports/milestone-2.md
+  report-m3.ts           runs the suite and writes reports/milestone-3.md
 reports/                 generated reports
 ```
 
@@ -134,6 +213,7 @@ npm test             # run the whole test suite (including all KAT records)
 npm run selftest     # print the paper self-test table
 npm run kat:verify   # verify the KAT files (checksums, record counts, line endings)
 npm run report:m2    # run the suite and write reports/milestone-2.md
+npm run report:m3    # run the suite and write reports/milestone-3.md
 npm run typecheck    # TypeScript strict-mode check, no output files
 npm run build        # compile to dist/
 ```
@@ -173,7 +253,7 @@ This state is also the starting state of Ascon-Hash (checked in `test/hash.test.
 
 1. Ascon v1.2 permutation p^r ✅
 2. Ascon-128 / Ascon-128a AEAD (v1.2) + official KATs ✅ (plus Ascon-Hash)
-3. NIST SP 800-232 Ascon-AEAD128 mode + KATs
+3. NIST SP 800-232 Ascon-AEAD128 mode + KATs ✅ (plus Ascon-Hash256)
 4. Benchmarks vs the ascon-c C code and Node's AES-GCM / ChaCha20-Poly1305
 
 ## Environment

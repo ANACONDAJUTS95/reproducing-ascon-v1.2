@@ -31,11 +31,15 @@ export interface KatRecord {
 /** Repository root (two folders above test/helpers). */
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-/** Location of each v1.2 KAT file, relative to the repo root. */
+/** Location of each KAT file, relative to the repo root. */
 export const KAT_FILES = {
+  // Ascon v1.2 (ascon-c tag v1.2.8)
   ascon128: "test/kat/v1.2/ascon128/LWC_AEAD_KAT_128_128.txt",
   ascon128a: "test/kat/v1.2/ascon128a/LWC_AEAD_KAT_128_128.txt",
   asconHash: "test/kat/v1.2/asconhash/LWC_HASH_KAT_256.txt",
+  // NIST SP 800-232 (ascon-c commit 446347f2...)
+  asconAead128: "test/kat/sp800-232/asconaead128/LWC_AEAD_KAT_128_128.txt",
+  asconHash256: "test/kat/sp800-232/asconhash256/LWC_HASH_KAT_128_256.txt",
 } as const;
 
 /**

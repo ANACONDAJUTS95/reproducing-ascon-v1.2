@@ -1,12 +1,21 @@
 /**
- * Ascon-128 and Ascon-128a authenticated encryption (AEAD), Ascon v1.2.
+ * Ascon authenticated encryption (AEAD):
+ *   - Ascon-128 and Ascon-128a (Ascon v1.2), and
+ *   - Ascon-AEAD128 (NIST SP 800-232),
+ * all with ONE shared implementation of the mode.
  *
  * Written from the specification in: C. Dobraunig, M. Eichlseder,
  * F. Mendel, M. Schläffer, "Ascon v1.2: Lightweight Authenticated
  * Encryption and Hashing", Journal of Cryptology 34(3), 2021
  * (Specification: authenticated encryption, with its four phases
  * Initialization / Processing Associated Data / Processing Plaintext and
- * Ciphertext / Finalization, and the AEAD mode-of-operation figure).
+ * Ciphertext / Finalization, and the AEAD mode-of-operation figure),
+ * and NIST SP 800-232 (Ascon-AEAD128).
+ *
+ * The steps below are the same for both versions. Everything that differs
+ * (byte order, padding byte, domain-separation bit) is delegated to the
+ * version-aware helpers in version-helpers.ts, and the IV/rate/rounds come
+ * from the variant object (variants.ts).
  *
  * ---------------------------------------------------------------------
  * SECURITY NOTE: JavaScript engines cannot guarantee constant-time
@@ -35,7 +44,7 @@
 import { permute } from "./permutation.js";
 import type { RoundCount } from "./constants.js";
 import { parseWordHex } from "./hex.js";
-import { KEY_BYTES, NONCE_BYTES, TAG_BYTES, type AeadVariant } from "./variants.js";
+import { KEY_BYTES, NONCE_BYTES, TAG_BYTES, isSupportedAeadVariant, type AeadVariant } from "./variants.js";
 import {
   load64,
   store64,
@@ -60,9 +69,10 @@ type KeyWords = readonly [number, number, number, number];
 // ---------------------------------------------------------------------------
 
 /**
- * Encrypts and authenticates a message with Ascon-128 or Ascon-128a (v1.2).
+ * Encrypts and authenticates a message with Ascon-128, Ascon-128a (v1.2) or
+ * Ascon-AEAD128 (NIST SP 800-232).
  *
- * @param variant - Which variant to use, e.g. ASCON_128_V12 or ASCON_128A_V12.
+ * @param variant - ASCON_128_V12, ASCON_128A_V12 or ASCON_AEAD128_SP800_232.
  * @param key - 16-byte secret key.
  * @param nonce - 16-byte nonce. MUST be unique for every encryption under the same key.
  * @param ad - Associated data (authenticated but not encrypted); may be empty.
@@ -454,17 +464,13 @@ function assertBytes(value: unknown, name: string): asserts value is Uint8Array 
  * @throws TypeError / RangeError with a clear message on invalid input.
  */
 function validateCommonInputs(variant: AeadVariant, key: Uint8Array, nonce: Uint8Array, ad: Uint8Array): void {
-  if (
-    variant === null ||
-    typeof variant !== "object" ||
-    variant.version !== "v1.2" ||
-    (variant.rateBytes !== 8 && variant.rateBytes !== 16) ||
-    variant.roundsA !== 12 ||
-    (variant.roundsB !== 6 && variant.roundsB !== 8)
-  ) {
-    throw new TypeError("variant must be a supported Ascon AEAD variant (e.g. ASCON_128_V12 or ASCON_128A_V12)");
+  // Only the exact supported parameter sets are accepted. A hand-made mix
+  // (e.g. v1.2 byte order with the SP 800-232 IV) matches no standard.
+  if (!isSupportedAeadVariant(variant)) {
+    throw new TypeError(
+      "variant must be one of the supported Ascon AEAD variants: ASCON_128_V12, ASCON_128A_V12 or ASCON_AEAD128_SP800_232",
+    );
   }
-  parseWordHex(variant.iv); // throws if the IV is not 16 hex characters
   assertBytes(key, "key");
   assertBytes(nonce, "nonce");
   assertBytes(ad, "ad");

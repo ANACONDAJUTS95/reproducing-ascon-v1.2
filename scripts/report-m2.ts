@@ -17,7 +17,7 @@
 import { spawnSync, execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { encryptWithPermutation } from "../src/aead.js";
 import { ASCON_128_V12, ASCON_128A_V12, type AeadVariant } from "../src/variants.js";
 import { REPO_ROOT, KAT_FILES, loadKatFile } from "../test/helpers/kat.js";
@@ -92,7 +92,15 @@ function runVitest(): SuiteRun {
 }
 
 /**
- * Tallies results per top-level describe() title.
+ * The test files that belong to Milestones 1 and 2. Later milestones add
+ * test files whose describe() titles start with the same words ("Tamper",
+ * "Round-trip", ...), so this report only counts these files to keep its
+ * numbers about Milestone 2.
+ */
+const MILESTONE_2_TEST_FILES = new Set(["permutation.test.ts", "kat.test.ts", "aead.test.ts", "hash.test.ts"]);
+
+/**
+ * Tallies results per top-level describe() title (Milestone 1-2 files only).
  *
  * @param report - Vitest JSON report.
  * @returns Map from group title to its tally (insertion order = file order).
@@ -100,6 +108,9 @@ function runVitest(): SuiteRun {
 function tallyGroups(report: JsonReport): Map<string, GroupTally> {
   const groups = new Map<string, GroupTally>();
   for (const file of report.testResults) {
+    if (!MILESTONE_2_TEST_FILES.has(basename(file.name))) {
+      continue;
+    }
     for (const assertion of file.assertionResults) {
       const group = assertion.ancestorTitles[0] ?? "(top level)";
       const tally = groups.get(group) ?? { passed: 0, failed: 0, other: 0, firstFailure: null };

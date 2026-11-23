@@ -1,27 +1,33 @@
 /**
- * Downloads (only if missing) and verifies the official Ascon v1.2
+ * Downloads (only if missing) and verifies the official Ascon
  * Known-Answer Test (KAT) files, then writes a Markdown report.
  *
  * Run with: npm run kat:verify
  *
  * WHAT IS A KAT FILE? A long list of test cases published by the Ascon
  * designers: "with this key, nonce, plaintext and associated data, the
- * correct ciphertext is ...". Later milestones will run our own
- * implementation against every case. Before relying on these files, this
- * script proves they are the exact, unmodified upstream files:
+ * correct ciphertext is ...". The test suite runs our own implementation
+ * against every case. Before relying on these files, this script proves
+ * they are the exact, unmodified upstream files:
  *
  *   1. SHA-256 checksum matches the manifest (any changed byte -> mismatch).
  *   2. The number of "Count = " records matches.
- *   3. The first record's CT / MD matches a known value (catches swapped
- *      ascon128 / ascon128a files).
+ *   3. The first record matches known values (catches swapped files, e.g.
+ *      ascon128 / ascon128a, or a file from the wrong version).
  *   4. Line endings are reported, because Git on Windows can silently turn
  *      LF into CRLF, which changes the checksum.
  *
- * It also re-runs `npm test` so the report confirms Milestone 1 still passes.
+ * KAT sets come from different points in the ascon-c history, so each set
+ * has its own source ref:
+ *   - Ascon v1.2:      tag v1.2.8
+ *   - NIST SP 800-232: an exact commit (the v1.3.0 tag does not contain
+ *                      these files, so a commit hash pins them instead)
+ *
+ * It also re-runs `npm test` so the report confirms the test suite passes.
  *
  * Outputs:
- *   - test/kat/v1.2/SOURCE.md     (provenance of the KAT files)
- *   - reports/kat-verification.md (full report, ready to paste elsewhere)
+ *   - <set folder>/SOURCE.md       (provenance of each KAT set)
+ *   - reports/kat-verification.md  (full report, ready to paste elsewhere)
  *
  * Exit code: 0 if every check passes, 1 if anything fails.
  *
@@ -40,31 +46,68 @@ import { fileURLToPath } from "node:url";
 // Manifest
 // ---------------------------------------------------------------------------
 
+const SOURCE_REPO = "https://github.com/ascon/ascon-c";
+const RAW_BASE = "https://raw.githubusercontent.com/ascon/ascon-c";
+
+/** Where one set of KAT files comes from, and where it is stored locally. */
+interface KatSource {
+  /** Human-readable name of the specification version. */
+  readonly label: string;
+  /** Git ref in ascon-c: a tag name or a full commit hash. */
+  readonly ref: string;
+  /** Whether `ref` is a tag or a commit (only used for wording). */
+  readonly refKind: "tag" | "commit";
+  /** Local folder holding this set and its SOURCE.md (forward slashes). */
+  readonly folder: string;
+  /** Optional extra explanation written into SOURCE.md. */
+  readonly note?: string;
+}
+
+const SOURCE_V12: KatSource = {
+  label: "Ascon v1.2",
+  ref: "v1.2.8",
+  refKind: "tag",
+  folder: "test/kat/v1.2",
+};
+
+const SOURCE_SP800_232: KatSource = {
+  label: "NIST SP 800-232",
+  ref: "446347f21b209f3921c65ece70027c366cbe1693",
+  refKind: "commit",
+  folder: "test/kat/sp800-232",
+  note:
+    "Pinned to an exact commit because the v1.3.0 tag does not contain these files. " +
+    "A commit hash can never move, so the download is reproducible.",
+};
+
+const SOURCES: readonly KatSource[] = [SOURCE_V12, SOURCE_SP800_232];
+
 /** One KAT file we expect to have, and what it must look like. */
 interface KatEntry {
   /** Short name used in messages. */
   readonly id: string;
+  /** Which upstream ref / local set the file belongs to. */
+  readonly source: KatSource;
   /** Path inside this repo, always written with forward slashes. */
   readonly localPath: string;
-  /** Path inside the ascon-c repository at SOURCE_TAG. */
+  /** Path inside the ascon-c repository at `source.ref`. */
   readonly upstreamPath: string;
   /** Number of "Count = " records the file must contain. */
   readonly expectedCases: number;
   /** SHA-256 of the exact upstream bytes, lowercase hex. */
   readonly expectedSha256: string;
-  /** Which field of the first record to sanity-check ("CT" for AEAD, "MD" for hash). */
+  /** Main field of the first record to sanity-check ("CT" for AEAD, "MD" for hash). */
   readonly checkField: "CT" | "MD";
   /** Expected value of that field in the first record. */
   readonly expectedFirstValue: string;
+  /** Optional additional first-record fields that must match exactly. */
+  readonly expectedFirstFields?: Readonly<Record<string, string>>;
 }
-
-const SOURCE_REPO = "https://github.com/ascon/ascon-c";
-const SOURCE_TAG = "v1.2.8";
-const RAW_BASE_URL = `https://raw.githubusercontent.com/ascon/ascon-c/${SOURCE_TAG}/`;
 
 const MANIFEST: readonly KatEntry[] = [
   {
     id: "ascon128",
+    source: SOURCE_V12,
     localPath: "test/kat/v1.2/ascon128/LWC_AEAD_KAT_128_128.txt",
     upstreamPath: "crypto_aead/ascon128v12/LWC_AEAD_KAT_128_128.txt",
     expectedCases: 1089,
@@ -74,6 +117,7 @@ const MANIFEST: readonly KatEntry[] = [
   },
   {
     id: "ascon128a",
+    source: SOURCE_V12,
     localPath: "test/kat/v1.2/ascon128a/LWC_AEAD_KAT_128_128.txt",
     upstreamPath: "crypto_aead/ascon128av12/LWC_AEAD_KAT_128_128.txt",
     expectedCases: 1089,
@@ -83,6 +127,7 @@ const MANIFEST: readonly KatEntry[] = [
   },
   {
     id: "asconhash",
+    source: SOURCE_V12,
     localPath: "test/kat/v1.2/asconhash/LWC_HASH_KAT_256.txt",
     upstreamPath: "crypto_hash/asconhashv12/LWC_HASH_KAT_256.txt",
     expectedCases: 1025,
@@ -90,9 +135,38 @@ const MANIFEST: readonly KatEntry[] = [
     checkField: "MD",
     expectedFirstValue: "7346BC14F036E87AE03D0997913088F5F68411434B3CF8B54FA796A80D251F91",
   },
+  {
+    id: "asconaead128",
+    source: SOURCE_SP800_232,
+    localPath: "test/kat/sp800-232/asconaead128/LWC_AEAD_KAT_128_128.txt",
+    upstreamPath: "crypto_aead/asconaead128/LWC_AEAD_KAT_128_128.txt",
+    expectedCases: 1089,
+    expectedSha256: "bbbc34692fe05e5fda0a3b025585622ab3e3747495e5e3655b29aae8c2a4bd33",
+    checkField: "CT",
+    expectedFirstValue: "4F9C278211BEC9316BF68F46EE8B2EC6",
+    // Note: the SP 800-232 KATs use nonce 10 11 ... 1F, unlike the v1.2 files.
+    expectedFirstFields: {
+      Key: "000102030405060708090A0B0C0D0E0F",
+      Nonce: "101112131415161718191A1B1C1D1E1F",
+      PT: "",
+      AD: "",
+    },
+  },
+  {
+    id: "asconhash256",
+    source: SOURCE_SP800_232,
+    localPath: "test/kat/sp800-232/asconhash256/LWC_HASH_KAT_128_256.txt",
+    upstreamPath: "crypto_hash/asconhash256/LWC_HASH_KAT_128_256.txt",
+    expectedCases: 1025,
+    expectedSha256: "b7d6fbc51362f0d62bc7e57b21f3e83242983434a7c92320a4956d915749df17",
+    checkField: "MD",
+    expectedFirstValue: "0B3BE5850F2F6B98CAF29F8FDEA89B64A1FA70AA249B8F839BD53BAA304D92B2",
+    expectedFirstFields: {
+      Msg: "",
+    },
+  },
 ];
 
-const SOURCE_MD_PATH = "test/kat/v1.2/SOURCE.md";
 const REPORT_PATH = "reports/kat-verification.md";
 const GITATTRIBUTES_RULE = "test/kat/** -text";
 const DOWNLOAD_TIMEOUT_MS = 60_000;
@@ -145,6 +219,26 @@ interface TestRunResult {
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * Builds the raw download URL for a manifest entry.
+ *
+ * @param entry - Manifest entry.
+ * @returns https://raw.githubusercontent.com/ascon/ascon-c/<ref>/<upstream path>
+ */
+function downloadUrl(entry: KatEntry): string {
+  return `${RAW_BASE}/${entry.source.ref}/${entry.upstreamPath}`;
+}
+
+/**
+ * Describes a source ref in words, e.g. "tag v1.2.8" or "commit 446347f...".
+ *
+ * @param source - The KAT source.
+ * @returns Short description.
+ */
+function describeRef(source: KatSource): string {
+  return `${source.refKind} ${source.ref}`;
+}
 
 /**
  * Turns a forward-slash repo path into an absolute path for this OS.
@@ -341,7 +435,7 @@ async function downloadFile(url: string, destination: string): Promise<void> {
  */
 async function verifyEntry(entry: KatEntry): Promise<KatResult> {
   const absolutePath = toAbsolute(entry.localPath);
-  const url = RAW_BASE_URL + entry.upstreamPath;
+  const url = downloadUrl(entry);
   const result: KatResult = {
     entry,
     existedBefore: existsSync(absolutePath),
@@ -409,7 +503,7 @@ async function verifyEntry(entry: KatEntry): Promise<KatResult> {
     } else {
       result.problems.push(
         `**${entry.localPath}**: SHA-256 is ${result.actualSha256}, expected ${entry.expectedSha256}. ` +
-          `The file differs from upstream ${SOURCE_TAG} (wrong tag, edited, or truncated download). ` +
+          `The file differs from upstream ${describeRef(entry.source)} (wrong ref, edited, or truncated download). ` +
           `Fix: delete the file and run \`npm run kat:verify\` to download it again.`,
       );
     }
@@ -435,9 +529,19 @@ async function verifyEntry(entry: KatEntry): Promise<KatResult> {
   } else {
     result.firstRecordText = firstRecord.join("\n");
     result.firstValue = readField(firstRecord, entry.checkField);
-    result.firstRecordPass = result.firstValue !== null && result.firstValue.toUpperCase() === entry.expectedFirstValue;
+    const mainFieldOk = result.firstValue !== null && result.firstValue.toUpperCase() === entry.expectedFirstValue;
 
-    if (!result.firstRecordPass) {
+    // Optional extra fields (e.g. the SP 800-232 nonce 10 11 ... 1F).
+    const wrongExtraFields: string[] = [];
+    for (const [field, expected] of Object.entries(entry.expectedFirstFields ?? {})) {
+      const actual = readField(firstRecord, field);
+      if (actual === null || actual.toUpperCase() !== expected) {
+        wrongExtraFields.push(`${field} is "${actual ?? "(missing)"}", expected "${expected}"`);
+      }
+    }
+    result.firstRecordPass = mainFieldOk && wrongExtraFields.length === 0;
+
+    if (!mainFieldOk) {
       const looksLike = MANIFEST.find(
         (other) =>
           other !== entry &&
@@ -457,6 +561,12 @@ async function verifyEntry(entry: KatEntry): Promise<KatResult> {
             `Fix: delete the file and run \`npm run kat:verify\` again.`,
         );
       }
+    }
+    if (wrongExtraFields.length > 0) {
+      result.problems.push(
+        `**${entry.localPath}**: first record does not match: ${wrongExtraFields.join("; ")}. ` +
+          `This may be a KAT file from a different version. Fix: delete the file and run \`npm run kat:verify\` again.`,
+      );
     }
   }
 
@@ -551,21 +661,32 @@ function gitattributesHasRule(): boolean {
 // ---------------------------------------------------------------------------
 
 /**
- * Picks the download date for SOURCE.md.
+ * Path of a source's provenance file.
  *
- * If anything was downloaded in this run, that is today. Otherwise the
- * date already recorded in SOURCE.md is kept (re-running the check does
- * not change when the files were downloaded).
+ * @param source - The KAT source.
+ * @returns e.g. "test/kat/v1.2/SOURCE.md".
+ */
+function sourceMdPath(source: KatSource): string {
+  return `${source.folder}/SOURCE.md`;
+}
+
+/**
+ * Picks the download date for one source's SOURCE.md.
  *
- * @param results - Per-file results of this run.
+ * If any of that source's files was downloaded in this run, that is today.
+ * Otherwise the date already recorded in SOURCE.md is kept (re-running the
+ * check does not change when the files were downloaded).
+ *
+ * @param source - The KAT source.
+ * @param results - Results for that source's files.
  * @param now - Current time.
  * @returns Date string for the "Downloaded:" line.
  */
-function chooseDownloadDate(results: readonly KatResult[], now: Date): string {
+function chooseDownloadDate(source: KatSource, results: readonly KatResult[], now: Date): string {
   const anyDownloaded = results.some((result) => result.downloaded);
-  const sourcePath = toAbsolute(SOURCE_MD_PATH);
-  if (!anyDownloaded && existsSync(sourcePath)) {
-    const match = /^Downloaded:\s*(.+?)\s*$/m.exec(readFileSync(sourcePath, "utf8"));
+  const path = toAbsolute(sourceMdPath(source));
+  if (!anyDownloaded && existsSync(path)) {
+    const match = /^Downloaded:\s*(.+?)\s*$/m.exec(readFileSync(path, "utf8"));
     if (match !== null && match[1] !== undefined) {
       return match[1];
     }
@@ -574,21 +695,28 @@ function chooseDownloadDate(results: readonly KatResult[], now: Date): string {
 }
 
 /**
- * Builds the contents of test/kat/v1.2/SOURCE.md.
+ * Builds the contents of one source's SOURCE.md.
  *
+ * @param source - The KAT source.
  * @param downloadDate - Value for the "Downloaded:" line.
  * @returns Markdown text.
  */
-function buildSourceMarkdown(downloadDate: string): string {
-  const rows = MANIFEST.map(
+function buildSourceMarkdown(source: KatSource, downloadDate: string): string {
+  const entries = MANIFEST.filter((entry) => entry.source === source);
+  const rows = entries.map(
     (entry) => `| ${entry.localPath} | ${entry.upstreamPath} | ${entry.expectedCases} | ${entry.expectedSha256} |`,
   );
-  return [
+  const lines = [
     "# KAT provenance",
     "",
-    `Source: ${SOURCE_REPO}, tag ${SOURCE_TAG} (Ascon v1.2)`,
+    `Source: ${SOURCE_REPO}, ${describeRef(source)} (${source.label})`,
     `Downloaded: ${downloadDate}`,
-    `Download URL pattern: ${RAW_BASE_URL}<upstream path>`,
+    `Download URL pattern: ${RAW_BASE}/${source.ref}/<upstream path>`,
+  ];
+  if (source.note !== undefined) {
+    lines.push("", source.note);
+  }
+  lines.push(
     "",
     "| Local path | Upstream path | Cases | SHA-256 |",
     "|---|---|---|---|",
@@ -599,7 +727,8 @@ function buildSourceMarkdown(downloadDate: string): string {
     "",
     "How to verify: Run npm run kat:verify",
     "",
-  ].join("\n");
+  );
+  return lines.join("\n");
 }
 
 /**
@@ -623,11 +752,15 @@ function buildReport(
 ): string {
   const lines: string[] = [];
 
-  lines.push("# Ascon v1.2 KAT verification report");
+  lines.push("# Ascon KAT verification report");
   lines.push("");
   lines.push(`Generated: ${formatLocalTimestamp(now)}`);
   lines.push("");
-  lines.push(`KAT source: ${SOURCE_REPO}, tag \`${SOURCE_TAG}\``);
+  lines.push(`KAT sources (${SOURCE_REPO}):`);
+  lines.push("");
+  for (const source of SOURCES) {
+    lines.push(`- ${source.label}: ${source.refKind} \`${source.ref}\``);
+  }
   lines.push("");
 
   lines.push("## Environment");
@@ -643,14 +776,14 @@ function buildReport(
 
   lines.push("## Results");
   lines.push("");
-  lines.push("| File | Existed before run | Downloaded | Cases (expected / actual) | SHA-256 match | First-record check | Line endings |");
-  lines.push("|---|---|---|---|---|---|---|");
+  lines.push("| File | Source | Existed before run | Downloaded | Cases (expected / actual) | SHA-256 match | First-record check | Line endings |");
+  lines.push("|---|---|---|---|---|---|---|---|");
   for (const result of results) {
     const cases = `${result.entry.expectedCases} / ${result.actualCases ?? "n/a"}`;
     const sha = result.available ? yesNo(result.shaMatches) : "n/a";
     const first = result.available ? (result.firstRecordPass ? "pass" : "fail") : "n/a";
     lines.push(
-      `| ${result.entry.localPath} | ${yesNo(result.existedBefore)} | ${yesNo(result.downloaded)} | ${cases} | ${sha} | ${first} | ${result.lineEndings ?? "n/a"} |`,
+      `| ${result.entry.localPath} | ${result.entry.source.label} | ${yesNo(result.existedBefore)} | ${yesNo(result.downloaded)} | ${cases} | ${sha} | ${first} | ${result.lineEndings ?? "n/a"} |`,
     );
   }
   lines.push("");
@@ -683,8 +816,8 @@ function buildReport(
     lines.push("**ALL KAT FILES VERIFIED**");
     lines.push("");
     lines.push(
-      "All three files are byte-for-byte identical to the upstream files (checksums match), contain the expected " +
-        "number of test cases, start with the expected first record, and use LF line endings. Milestone 1 tests still pass.",
+      `All ${results.length} files are byte-for-byte identical to the upstream files (checksums match), contain the expected ` +
+        "number of test cases, start with the expected first record, and use LF line endings. The test suite passes.",
     );
   } else {
     lines.push("**PROBLEMS FOUND**");
@@ -695,7 +828,7 @@ function buildReport(
   }
   lines.push("");
 
-  lines.push("## Milestone 1 test suite (`npm test`)");
+  lines.push("## Test suite (`npm test`)");
   lines.push("");
   lines.push("```");
   if (tests.summaryLines.length === 0) {
@@ -716,16 +849,16 @@ function buildReport(
 // ---------------------------------------------------------------------------
 
 /**
- * Verifies every KAT file, writes SOURCE.md and the report, and sets the
- * process exit code (0 = all good, 1 = problems found).
+ * Verifies every KAT file, writes the SOURCE.md files and the report, and
+ * sets the process exit code (0 = all good, 1 = problems found).
  */
 async function main(): Promise<void> {
   const now = new Date();
-  console.log(`Verifying Ascon v1.2 KAT files (${SOURCE_REPO} @ ${SOURCE_TAG})`);
+  console.log(`Verifying Ascon KAT files (${SOURCE_REPO})`);
 
   const results: KatResult[] = [];
   for (const entry of MANIFEST) {
-    console.log(`- ${entry.localPath}`);
+    console.log(`- ${entry.localPath} (${describeRef(entry.source)})`);
     const result = await verifyEntry(entry);
     const status = result.problems.length === 0 ? "OK" : "PROBLEM";
     console.log(
@@ -751,15 +884,18 @@ async function main(): Promise<void> {
   const tests = runTestSuite();
   console.log(`  ${tests.passed ? "PASSED" : "FAILED"}: ${tests.summaryLines.join(" | ")}`);
   if (!tests.passed) {
-    problems.push(
-      "`npm test` failed, so Milestone 1 no longer passes. Fix: run `npm test` to see which test failed and why.",
-    );
+    problems.push("`npm test` failed. Fix: run `npm test` to see which test failed and why.");
   }
 
-  // Provenance file (only meaningful once all files are present).
-  if (results.every((result) => result.available)) {
-    writeFileSync(toAbsolute(SOURCE_MD_PATH), buildSourceMarkdown(chooseDownloadDate(results, now)));
-    console.log(`- wrote ${SOURCE_MD_PATH}`);
+  // One provenance file per source (only once all of its files are present).
+  for (const source of SOURCES) {
+    const sourceResults = results.filter((result) => result.entry.source === source);
+    if (sourceResults.every((result) => result.available)) {
+      const path = sourceMdPath(source);
+      mkdirSync(toAbsolute(source.folder), { recursive: true });
+      writeFileSync(toAbsolute(path), buildSourceMarkdown(source, chooseDownloadDate(source, sourceResults, now)));
+      console.log(`- wrote ${path}`);
+    }
   }
 
   const env = collectEnvironment();

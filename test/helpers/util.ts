@@ -129,16 +129,20 @@ export function createCountingPermutation(): CountingPermutation {
 }
 
 /**
- * Builds the byte sequence 00 01 02 ... (length - 1), the pattern the
- * LWC KAT files use for plaintexts, associated data and messages.
+ * Builds the byte sequence start, start+1, start+2, ... (`length` bytes),
+ * the counting pattern the LWC KAT files use for their inputs.
+ *
+ * The v1.2 KATs count from 00 for both PT and AD. The SP 800-232 AEAD KATs
+ * use different starting bytes (nonce 10.., PT 20.., AD 30..).
  *
  * @param length - Number of bytes.
+ * @param start - First byte value (default 0x00).
  * @returns New Uint8Array.
  */
-export function sequentialBytes(length: number): Uint8Array {
+export function sequentialBytes(length: number, start = 0): Uint8Array {
   const bytes = new Uint8Array(length);
   for (let i = 0; i < length; i++) {
-    bytes[i] = i & 0xff;
+    bytes[i] = (start + i) & 0xff;
   }
   return bytes;
 }
