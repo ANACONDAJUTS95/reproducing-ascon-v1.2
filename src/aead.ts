@@ -208,8 +208,9 @@ export function decryptWithPermutation(
 
   const { version, rateBytes, roundsB } = variant;
   const ciphertextLength = ciphertextWithTag.length - TAG_BYTES;
-  // subarray() creates read-only VIEWS here: we never write to them, so the
-  // caller's array is not modified.
+  // subarray() creates VIEWS that share memory with the caller's array.
+  // They are writable, so we are careful to only READ from them here;
+  // this way the caller's array is never modified.
   const ciphertext = ciphertextWithTag.subarray(0, ciphertextLength);
   const receivedTag = ciphertextWithTag.subarray(ciphertextLength);
 
