@@ -1,0 +1,74 @@
+{
+  "generatedBy": "scripts/bench-ts.ts",
+  "mode": "full",
+  "node": "v24.16.0",
+  "v8": "13.6.233.17-node.49",
+  "openssl": "3.5.6",
+  "os": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "version": "Windows 11 Home",
+    "arch": "x64"
+  },
+  "cpu": {
+    "model": "AMD Ryzen AI 9 HX 370 w/ Radeon 890M",
+    "logicalCount": 24
+  },
+  "affinity": {
+    "requestedCpu": 2,
+    "requestedMaskHex": "4",
+    "method": "cmd.exe start /affinity 4",
+    "verifiedMaskHex": "4",
+    "pinnedAsRequested": true
+  },
+  "timestamp": {
+    "iso": "2026-11-23T16:32:30.114Z",
+    "timezone": "Asia/Manila",
+    "utcOffsetMinutes": 480
+  },
+  "git": {
+    "commit": "947665afe8f27c7ddb0d89050b73f1a619e30616",
+    "dirty": true
+  },
+  "settings": {
+    "sizes": [
+      0,
+      1,
+      8,
+      16,
+      32,
+      64,
+      256,
+      1024,
+      1536,
+      16384
+    ],
+    "samples": 30,
+    "minSampleMs": 50,
+    "warmup": "at least 10000 calls and at least 1000 ms per case (capped at 10000 ms)",
+    "timer": "process.hrtime.bigint()",
+    "associatedData": "empty",
+    "quantileMethod": "linear interpolation (type 7)"
+  },
+  "tsc": {
+    "ghz": 1.996197,
+    "source": "bench/results/c/environment.txt (dmesg: tsc: Detected 1996.197 MHz processor)"
+  },
+  "correctnessChecks": [
+    "p^12 (Uint32 and BigInt): Milestone 1 self-test",
+    "Ascon-128 encrypt + decrypt: KAT Count = 1057",
+    "Ascon-128 encrypt + decrypt: KAT Count = 1089",
+    "Ascon-128a encrypt + decrypt: KAT Count = 1057",
+    "Ascon-128a encrypt + decrypt: KAT Count = 1089",
+    "Ascon-AEAD128 encrypt + decrypt: KAT Count = 1057",
+    "Ascon-AEAD128 encrypt + decrypt: KAT Count = 1089",
+    "Ascon-Hash (v1.2): KAT Count = 1",
+    "Ascon-Hash (v1.2): KAT Count = 1025",
+    "Ascon-Hash256 (SP 800-232): KAT Count = 1",
+    "Ascon-Hash256 (SP 800-232): KAT Count = 1025",
+    "Ascon AEAD round trips on the benchmark inputs (10 sizes, 3 variants)",
+    "aes-128-gcm and chacha20-poly1305 round trips (10 sizes)",
+    "sha256('abc') known answer"
+  ],
+  "sink": 184
+}

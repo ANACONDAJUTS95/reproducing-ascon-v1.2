@@ -170,6 +170,36 @@ These SP 800-232 features are **not implemented**:
 - Ascon-XOF128
 - Ascon-CXOF128
 
+## Benchmarks (Milestone 4)
+
+Three sets of measurements, written to `bench/results/` and summarized in `reports/milestone-4.md`:
+
+- **C baseline:** the designers' reference code (`ascon-c`, tag `v1.2.8`), `ref` and `opt64`
+  implementations, measured with its own `getcycles` program (rdtsc cycles). It is cloned and built
+  **outside this repository** under `~/ascon-bench` in WSL. No ascon-c code is copied into this repo.
+  The C build must pass ascon-c's own KAT check before it is timed.
+- **TypeScript:** the permutation (Uint32Array vs BigInt) and the full Ascon operations from `src/`,
+  run as compiled JavaScript under plain `node`, pinned to one logical CPU. Every function is checked
+  against official KAT records before it is timed.
+- **Node built-in crypto:** AES-128-GCM, ChaCha20-Poly1305 and SHA-256 (native OpenSSL) as baselines.
+
+```bash
+npm run typecheck && npm test && npm run kat:verify   # correctness gate first
+npm run bench:c            # C baseline (WSL); add -- --quick for a smoke test
+npm run bench:ts           # TypeScript + Node crypto; add -- --quick for a smoke test
+npm run report:m4          # writes reports/milestone-4.md from the result files
+```
+
+**Requirements:** Windows with WSL2 and the `Ubuntu` distribution, with `build-essential`, `cmake`
+and `git` installed (`sudo apt install build-essential cmake git`). `bench:c` is called through
+`wsl -d Ubuntu`. Quick runs write to `bench/results-quick/` (gitignored), so they never overwrite the
+full results.
+
+**Pinning:** both sides request logical CPU 2. In WSL this uses `taskset -c 2`. On Windows,
+`bench-ts` relaunches itself with `cmd.exe start "" /b /wait /affinity 4` and then reads its own
+`ProcessorAffinity` back through PowerShell to verify the pin. WSL and Windows may number CPUs
+differently, and whether CPU 2 is a Zen 5 or Zen 5c core is unverified (see the report's limitations).
+
 ## Project layout
 
 ```
@@ -192,6 +222,7 @@ test/
   hash.test.ts           Milestone 2: hash initial state, call count, input handling
   sp800-232.test.ts      Milestone 3: SP 800-232 KATs, Hash256 self-test, properties, helpers, validation
   cross-version.test.ts  Milestone 3: v1.2 vs SP 800-232 differ; no cross-decryption; shared permutation
+  stats.test.ts          Milestone 4: median / quartile helpers used by the benchmarks
   helpers/               KAT parser, seeded RNG, byte comparison, counting permutation, AEAD property tests
   kat/v1.2/              official v1.2 KAT files + SOURCE.md (ascon-c tag v1.2.8)
   kat/sp800-232/         official SP 800-232 KAT files + SOURCE.md (ascon-c commit 446347f2)
@@ -200,6 +231,11 @@ scripts/
   verify-kats.ts         downloads (if missing) and verifies all KAT files
   report-m2.ts           runs the suite and writes reports/milestone-2.md
   report-m3.ts           runs the suite and writes reports/milestone-3.md
+  bench-c.sh             C baseline: builds ascon-c in WSL (~/ascon-bench) and runs getcycles
+  bench-ts.ts            TypeScript + Node crypto benchmarks (compiled to dist-bench/, run with node)
+  report-m4.ts           reads bench/results/ and writes reports/milestone-4.md
+  lib/stats.ts           median and quartiles (tested in test/stats.test.ts)
+bench/results/           raw benchmark output (c/ and ts/), committed
 reports/                 generated reports
 ```
 
@@ -254,7 +290,7 @@ This state is also the starting state of Ascon-Hash (checked in `test/hash.test.
 1. Ascon v1.2 permutation p^r ✅
 2. Ascon-128 / Ascon-128a AEAD (v1.2) + official KATs ✅ (plus Ascon-Hash)
 3. NIST SP 800-232 Ascon-AEAD128 mode + KATs ✅ (plus Ascon-Hash256)
-4. Benchmarks vs the ascon-c C code and Node's AES-GCM / ChaCha20-Poly1305
+4. Benchmarks vs the ascon-c C code and Node's AES-GCM / ChaCha20-Poly1305 ✅ (see `reports/milestone-4.md`)
 
 ## Environment
 

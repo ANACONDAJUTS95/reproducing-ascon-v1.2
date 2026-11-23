@@ -1,1 +1,2 @@
 test/kat/** -text
+*.sh text eol=lf

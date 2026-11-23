@@ -11,7 +11,11 @@
     "build": "tsc",
     "kat:verify": "tsx scripts/verify-kats.ts",
     "report:m2": "tsx scripts/report-m2.ts",
-    "report:m3": "tsx scripts/report-m3.ts"
+    "report:m3": "tsx scripts/report-m3.ts",
+    "bench:c": "wsl -d Ubuntu -- bash scripts/bench-c.sh",
+    "bench:build": "tsc -p tsconfig.bench.json",
+    "bench:ts": "npm run bench:build && node dist-bench/scripts/bench-ts.js --cpu 2",
+    "report:m4": "tsx scripts/report-m4.ts"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
