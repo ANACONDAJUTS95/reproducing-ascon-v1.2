@@ -1,6 +1,6 @@
 # Milestone 2 report: Ascon-128 / Ascon-128a AEAD and Ascon-Hash (v1.2)
 
-Generated: 2026-11-23 22:45:44 UTC+08:00 (Asia/Manila)
+Generated: 2026-11-23 22:59:15 UTC+08:00 (Asia/Manila)
 
 ## Environment
 
@@ -10,7 +10,7 @@ Generated: 2026-11-23 22:45:44 UTC+08:00 (Asia/Manila)
 | CPU | AMD Ryzen AI 9 HX 370 w/ Radeon 890M (24 logical cores) |
 | Node.js | v24.16.0 |
 | npm | 11.13.0 |
-| Git commit | 208271b47f64450c1c8138c1663267fe0052f314 (uncommitted changes) |
+| Git commit | b3c7844a85b8662f853adf1dbe42e4d78e549fb6 |
 
 ## Official KAT results
 
