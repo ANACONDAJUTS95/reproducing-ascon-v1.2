@@ -1,6 +1,6 @@
 # Milestone 3 report: NIST SP 800-232 (Ascon-AEAD128, Ascon-Hash256) alongside Ascon v1.2
 
-Generated: 2026-11-23 23:28:21 UTC+08:00 (Asia/Manila)
+Generated: 2026-11-23 23:51:11 UTC+08:00 (Asia/Manila)
 
 ## Environment
 
@@ -10,7 +10,7 @@ Generated: 2026-11-23 23:28:21 UTC+08:00 (Asia/Manila)
 | CPU | AMD Ryzen AI 9 HX 370 w/ Radeon 890M (24 logical cores) |
 | Node.js | v24.16.0 |
 | npm | 11.13.0 |
-| Git commit | e5371ac1d32690498dc96e04f544d24804d5caea (uncommitted changes) |
+| Git commit | 7cdb61873bb27ce454550f97dcb760277e710006 (uncommitted changes) |
 
 ## Official KAT results (all five sets)
 

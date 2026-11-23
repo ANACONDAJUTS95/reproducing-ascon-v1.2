@@ -1,6 +1,6 @@
 # Ascon KAT verification report
 
-Generated: 2026-11-23 23:28:10 UTC+08:00 (Asia/Manila)
+Generated: 2026-11-23 23:50:57 UTC+08:00 (Asia/Manila)
 
 KAT sources (https://github.com/ascon/ascon-c):
 
@@ -15,7 +15,7 @@ KAT sources (https://github.com/ascon/ascon-c):
 | CPU | AMD Ryzen AI 9 HX 370 w/ Radeon 890M (24 logical cores) |
 | Node.js | v24.16.0 |
 | npm | 11.13.0 |
-| Git commit | e5371ac1d32690498dc96e04f544d24804d5caea (working tree has uncommitted changes) |
+| Git commit | 7cdb61873bb27ce454550f97dcb760277e710006 |
 
 ## Results
 
