@@ -1,0 +1,21 @@
+{
+  "name": "ascon-ts-reproduction",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent TypeScript reproduction of the Ascon v1.2 permutation (J. Cryptology 2021), written from the specification.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "selftest": "tsx scripts/selftest.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}
