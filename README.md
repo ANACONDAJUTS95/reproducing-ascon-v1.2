@@ -1,10 +1,11 @@
 # ascon-ts-reproduction
 
-An independent TypeScript implementation of the **Ascon v1.2 permutation**, written from the
-specification in the Journal of Cryptology paper. This repository is part of a **CSC766M Track 3
-reproduction study**. The goal is to rebuild Ascon from the published description alone (without
-porting the reference C code or existing libraries) and to check that it gives the same results
-as the paper.
+An independent TypeScript implementation of **Ascon v1.2** (the permutation, the Ascon-128 and
+Ascon-128a authenticated ciphers, and Ascon-Hash), written from the specification in the Journal
+of Cryptology paper. This repository is part of a **CSC766M Track 3 reproduction study**. The goal
+is to rebuild Ascon from the published description alone (without porting the reference C code or
+existing libraries) and to check that it gives the same results as the paper and the official
+Known-Answer Tests (KATs).
 
 ## Paper
 
@@ -12,10 +13,12 @@ as the paper.
 authenticated encryption and hashing," *Journal of Cryptology*, vol. 34, no. 3, Art. no. 33,
 2021, doi: 10.1007/s00145-021-09398-9.
 
+> **Security note:** JavaScript cannot guarantee constant-time execution. This code is for
+> correctness checking and benchmarking only. Do not use it to protect real secrets.
+
 ## Milestone 1: the permutation p^r
 
-This milestone covers **only the core permutation** `p^r` (r = 6, 8, 12). It does not yet
-include encryption, decryption, or hashing modes.
+The core permutation `p^r` (r = 6, 8, 12).
 
 | Piece | What it is |
 | --- | --- |
@@ -32,21 +35,93 @@ Two implementations are included:
 - **`src/permutation.bigint.ts`** is a simple, slow BigInt reference that follows the spec line by
   line. It is used only to cross-check the main implementation.
 
-> **Security note:** JavaScript cannot guarantee constant-time execution. This code is for
-> correctness checking and benchmarking only. Do not use it to protect real secrets.
+## Milestone 2: Ascon-128 / Ascon-128a AEAD and Ascon-Hash (v1.2)
 
-### Project layout
+| Variant | Rate | p^a / p^b | IV (x0) |
+| --- | --- | --- | --- |
+| Ascon-128 | 8 bytes | p^12 / p^6 | `80400c0600000000` |
+| Ascon-128a | 16 bytes | p^12 / p^8 | `80800c0800000000` |
+| Ascon-Hash | 8 bytes | p^12 | `00400c0000000100` |
+
+The mode code (`src/aead.ts`, `src/hash.ts`) is written once. Everything that differs between
+specification versions (byte order, padding, domain separation) lives in small version-aware
+helpers in `src/version-helpers.ts`, and the parameters live in `src/variants.ts`. NIST SP 800-232
+(Milestone 3) will add a new branch to each helper instead of a second copy of the mode.
+
+### Usage
+
+```ts
+import { encrypt, decrypt, asconHash, ASCON_128_V12, bytesToHex, hexToBytes } from "./src/index.js";
+
+const key = hexToBytes("000102030405060708090A0B0C0D0E0F");   // 16 bytes
+const nonce = hexToBytes("000102030405060708090A0B0C0D0E0F"); // 16 bytes, never reuse with the same key
+const ad = new TextEncoder().encode("header v1");             // authenticated, not encrypted
+const plaintext = new TextEncoder().encode("hello ascon");
+
+// Encrypt: returns ciphertext || 16-byte tag
+const sealed = encrypt(ASCON_128_V12, key, nonce, ad, plaintext);
+console.log(bytesToHex(sealed));
+// 3D22014744C087603E5F0552C8D19468881A7C5C521FE6571D905C
+
+// Decrypt: returns the plaintext, or null if anything was modified
+const opened = decrypt(ASCON_128_V12, key, nonce, ad, sealed);
+console.log(opened === null ? "REJECTED" : new TextDecoder().decode(opened)); // hello ascon
+
+sealed[0] ^= 1;                                          // flip one bit
+console.log(decrypt(ASCON_128_V12, key, nonce, ad, sealed)); // null
+
+// Hash: 32-byte digest
+console.log(bytesToHex(asconHash(new TextEncoder().encode("abc"))));
+// D37FE9F1D10DBCFAD8408A6804DBE91124A8912693322BB23EC1701E19E3FD51
+```
+
+Use `ASCON_128A_V12` instead of `ASCON_128_V12` for Ascon-128a. All inputs are `Uint8Array`; keys
+and nonces must be 16 bytes, and inputs are never modified.
+
+### KAT results
+
+Official KAT files from `ascon/ascon-c` tag `v1.2.8` (provenance and checksums in
+`test/kat/v1.2/SOURCE.md`; verify with `npm run kat:verify`). Every record is its own test.
+
+| Variant | Records | Passed | Failed |
+| --- | --- | --- | --- |
+| Ascon-128 | 1089 | 1089 | 0 |
+| Ascon-128a | 1089 | 1089 | 0 |
+| Ascon-Hash | 1025 | 1025 | 0 |
+
+AEAD records check both directions: `encrypt` must produce `CT` and `decrypt(CT)` must return `PT`.
+The full report, with tamper, round-trip, boundary and permutation-call results, is in
+`reports/milestone-2.md` (regenerate with `npm run report:m2`).
+
+**Permutation calls (claim from the paper):** with empty associated data, encrypting a message
+shorter than the rate takes exactly two p^12 calls and no p^b calls. The tests measure this by
+passing a counting permutation into the internal mode code, without any counter inside `permute()`.
+
+## Project layout
 
 ```
 src/
+  index.ts               public API (encrypt, decrypt, asconHash, variants, hex helpers)
+  aead.ts                Ascon-128 / Ascon-128a encryption and decryption
+  hash.ts                Ascon-Hash
+  variants.ts            parameter sets (rate, rounds, IV) for each variant
+  version-helpers.ts     byte order, padding, domain separation (one branch per spec version)
   constants.ts           round constants, rotation amounts, round-count helpers
-  permutation.ts         main implementation (32-bit hi/lo halves)
-  permutation.bigint.ts  BigInt reference implementation (cross-checking only)
-  hex.ts                 parse/print 64-bit words as 16-char hex
+  permutation.ts         main permutation (32-bit hi/lo halves)
+  permutation.bigint.ts  BigInt reference permutation (cross-checking only)
+  hex.ts                 hex <-> words / bytes helpers
 test/
-  permutation.test.ts    vitest test suite
+  permutation.test.ts    Milestone 1: permutation tests
+  kat.test.ts            Milestone 2: every official KAT record + KAT parser tests
+  aead.test.ts           Milestone 2: tamper, wrong key, round-trip, boundary, call count, validation
+  hash.test.ts           Milestone 2: hash initial state, call count, input handling
+  helpers/               KAT parser, seeded RNG, byte comparison, counting permutation
+  kat/v1.2/              official KAT files + SOURCE.md
 scripts/
   selftest.ts            prints the paper self-test as a table
+  verify-kats.ts         downloads (if missing) and verifies the KAT files
+  report-m2.ts           runs the suite and writes reports/milestone-2.md
+reports/                 generated reports
 ```
 
 ## Install and run
@@ -54,14 +129,16 @@ scripts/
 Requires Node.js 22.12+ (or 24+), which is what Vitest 5 needs.
 
 ```bash
-npm install          # install dev dependencies (typescript, vitest, tsx)
-npm test             # run the test suite
+npm install          # install dev dependencies (typescript, vitest, tsx, @types/node)
+npm test             # run the whole test suite (including all KAT records)
 npm run selftest     # print the paper self-test table
+npm run kat:verify   # verify the KAT files (checksums, record counts, line endings)
+npm run report:m2    # run the suite and write reports/milestone-2.md
 npm run typecheck    # TypeScript strict-mode check, no output files
 npm run build        # compile to dist/
 ```
 
-### What the tests check
+### What the Milestone 1 tests check
 
 1. Paper self-test passes for the Uint32 hi/lo implementation.
 2. Paper self-test passes for the BigInt reference implementation.
@@ -90,10 +167,12 @@ Ascon v1.2 permutation self-test: p^12(Ascon-Hash IV || 0^256)
 PASS: 5/5 words match in both implementations.
 ```
 
+This state is also the starting state of Ascon-Hash (checked in `test/hash.test.ts`).
+
 ## Roadmap
 
 1. Ascon v1.2 permutation p^r ✅
-2. Ascon-128 / Ascon-128a AEAD (v1.2) + official KATs
+2. Ascon-128 / Ascon-128a AEAD (v1.2) + official KATs ✅ (plus Ascon-Hash)
 3. NIST SP 800-232 Ascon-AEAD128 mode + KATs
 4. Benchmarks vs the ascon-c C code and Node's AES-GCM / ChaCha20-Poly1305
 

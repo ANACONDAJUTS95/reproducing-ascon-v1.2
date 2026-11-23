@@ -9,7 +9,8 @@
     "selftest": "tsx scripts/selftest.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "kat:verify": "tsx scripts/verify-kats.ts"
+    "kat:verify": "tsx scripts/verify-kats.ts",
+    "report:m2": "tsx scripts/report-m2.ts"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"

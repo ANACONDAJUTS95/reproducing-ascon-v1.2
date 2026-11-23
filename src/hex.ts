@@ -148,3 +148,41 @@ export function stateToBigInts(state: Uint32Array): bigint[] {
 export function stateFromBigInts(words: readonly bigint[]): Uint32Array {
   return stateFromHex(words.map((word) => bigintToHex(word)));
 }
+
+/** Any even number of hex characters (including zero characters). */
+const HEX_BYTES_PATTERN = /^(?:[0-9a-fA-F]{2})*$/;
+
+/**
+ * Parses a hex string of any even length into bytes.
+ *
+ * Example: "00ff10" -> Uint8Array [0x00, 0xff, 0x10]. An empty string gives
+ * an empty array, which is how KAT files write "no plaintext" (`PT = `).
+ *
+ * @param hex - Hex text, two characters per byte, no "0x" prefix.
+ * @returns A new Uint8Array.
+ * @throws TypeError if the text has an odd length or non-hex characters.
+ */
+export function hexToBytes(hex: string): Uint8Array {
+  if (!HEX_BYTES_PATTERN.test(hex)) {
+    throw new TypeError(`Expected an even number of hex characters, got "${hex}"`);
+  }
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16);
+  }
+  return bytes;
+}
+
+/**
+ * Formats bytes as an uppercase hex string (the style used by KAT files).
+ *
+ * @param bytes - The bytes to format.
+ * @returns Two uppercase hex characters per byte.
+ */
+export function bytesToHex(bytes: Uint8Array): string {
+  let text = "";
+  for (const byte of bytes) {
+    text += byte.toString(16).padStart(2, "0");
+  }
+  return text.toUpperCase();
+}

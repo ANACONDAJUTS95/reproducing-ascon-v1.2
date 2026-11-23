@@ -1,6 +1,6 @@
 # Ascon v1.2 KAT verification report
 
-Generated: 2026-11-23 22:16:43 UTC+08:00 (Asia/Manila)
+Generated: 2026-11-23 22:45:39 UTC+08:00 (Asia/Manila)
 
 KAT source: https://github.com/ascon/ascon-c, tag `v1.2.8`
 
@@ -12,7 +12,7 @@ KAT source: https://github.com/ascon/ascon-c, tag `v1.2.8`
 | CPU | AMD Ryzen AI 9 HX 370 w/ Radeon 890M (24 logical cores) |
 | Node.js | v24.16.0 |
 | npm | 11.13.0 |
-| Git commit | 05ce6f0bcc764a47f143013505fb95c704ea1cee |
+| Git commit | 208271b47f64450c1c8138c1663267fe0052f314 (working tree has uncommitted changes) |
 
 ## Results
 
@@ -77,8 +77,8 @@ All three files are byte-for-byte identical to the upstream files (checksums mat
 ## Milestone 1 test suite (`npm test`)
 
 ```
-Test Files  1 passed (1)
-Tests  28 passed (28)
+Test Files  4 passed (4)
+Tests  5495 passed (5495)
 ```
 
 Result: PASSED
