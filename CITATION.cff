@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below, and also cite the original Ascon v1.2 paper listed under references."
+title: "ascon-ts-reproduction: an independent TypeScript reproduction of Ascon v1.2 and NIST SP 800-232 Ascon"
+type: software
+authors:
+  - given-names: "Anthon Chris Ellys S."
+    family-names: "Sepacio"
+version: "0.1.0"
+license: MIT
+repository-code: "https://github.com/ANACONDAJUTS95/reproducing-ascon-v1.2"
+keywords:
+  - Ascon
+  - lightweight cryptography
+  - authenticated encryption
+  - reproducibility
+  - TypeScript
+  - NIST SP 800-232
+references:
+  - type: article
+    title: "Ascon v1.2: Lightweight Authenticated Encryption and Hashing"
+    authors:
+      - given-names: "Christoph"
+        family-names: "Dobraunig"
+      - given-names: "Maria"
+        family-names: "Eichlseder"
+      - given-names: "Florian"
+        family-names: "Mendel"
+      - given-names: "Martin"
+        family-names: "Schläffer"
+    journal: "Journal of Cryptology"
+    volume: 34
+    issue: 3
+    year: 2021
+    notes: "Article no. 33"
+    doi: "10.1007/s00145-021-09398-9"

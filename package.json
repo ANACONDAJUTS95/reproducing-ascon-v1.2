@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "description": "Independent TypeScript reproduction of Ascon v1.2 (J. Cryptology 2021) and NIST SP 800-232 Ascon, written from the specifications.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ANACONDAJUTS95/reproducing-ascon-v1.2.git"
+  },
   "type": "module",
   "scripts": {
     "test": "vitest run",
@@ -18,15 +23,21 @@
     "report:m4": "tsx scripts/report-m4.ts",
     "perf:diagnose": "npm run bench:build && node dist-bench/scripts/perf-diagnose.js",
     "bench:probe": "npm run bench:build && node dist-bench/scripts/core-probe.js",
-    "bench:final": "tsx scripts/bench-final.ts"
+    "bench:final": "tsx scripts/bench-final.ts",
+    "figures": "tsx scripts/figures.ts"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.6",
+    "dejavu-fonts-ttf": "^2.37.3",
+    "opentype.js": "^2.0.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
+    "vega": "^6.4.0",
+    "vega-lite": "^6.5.0",
     "vitest": "^5.1.1"
   }
 }
