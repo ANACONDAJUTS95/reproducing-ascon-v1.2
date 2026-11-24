@@ -21,9 +21,22 @@ import { fileURLToPath } from "node:url";
 import { median } from "./lib/stats.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const C_DIR = join(REPO_ROOT, "bench", "results", "c");
-const TS_DIR = join(REPO_ROOT, "bench", "results", "ts");
-const REPORT_PATH = join(REPO_ROOT, "reports", "milestone-4.md");
+/**
+ * --quick reads the smoke-test results (bench/results-quick/, gitignored)
+ * and writes bench/results-quick/milestone-4-quick.md, so a smoke test can
+ * never overwrite the committed reports/milestone-4.md.
+ */
+const QUICK = process.argv.includes("--quick");
+const RESULTS_DIR = join(REPO_ROOT, "bench", QUICK ? "results-quick" : "results");
+const C_DIR = join(RESULTS_DIR, "c");
+const TS_DIR = join(RESULTS_DIR, "ts");
+/** The core probe and the perf diagnosis are always full runs. */
+const PROBE_DIR = join(REPO_ROOT, "bench", "results", "probe");
+const CONFIG_PATH = join(REPO_ROOT, "bench", "config.json");
+const REPORT_PATH = QUICK ? join(RESULTS_DIR, "milestone-4-quick.md") : join(REPO_ROOT, "reports", "milestone-4.md");
+/** Power settings during the runs, as stated by the operator (not measured). */
+const POWER_SETTINGS =
+  "plugged in; G-Helper Turbo; iGPU only; Windows Energy Saver off; Windows power mode Best performance (as stated by the operator, not measured)";
 
 /** getcycles message lengths; the last one (MAX_LEN = 2048) is "long". */
 const C_SIZES = [1, 8, 16, 32, 64, 1536, 2048] as const;
@@ -268,7 +281,7 @@ interface TsEnvironment {
   cpu: { model: string; logicalCount: number };
   affinity: { requestedCpu: number | null; requestedMaskHex: string | null; method: string; verifiedMaskHex: string | null; pinnedAsRequested: boolean };
   timestamp: { iso: string; timezone: string; utcOffsetMinutes: number };
-  git: { commit: string; dirty: boolean | null };
+  git: { commit: string; dirty: boolean | null; dirtyPaths?: string[] };
   settings: { sizes: number[]; samples: number; minSampleMs: number; warmup: string; timer: string; quantileMethod: string };
   tsc: { ghz: number | null; source: string };
   correctnessChecks: string[];
@@ -381,22 +394,44 @@ function main(): void {
     warnings.push(`The TypeScript results are from a "${tsEnv.mode}" run, not a full run.`);
   }
   const cTscGhz = Number(cKey("TSC_MHZ")) / 1000;
-  if (tsEnv.tsc.ghz === null || Math.abs(tsEnv.tsc.ghz - cTscGhz) > 1e-9) {
-    warnings.push(`TSC frequency differs between the C run (${cTscGhz} GHz) and the TypeScript run (${tsEnv.tsc.ghz} GHz).`);
+  // The kernel's TSC calibration differs by a few kHz between WSL boots (e.g. 1996.197 vs 1996.205 MHz), and
+  // bench:final runs bench:ts before bench:c, so the TypeScript run uses the previous C run's value. Only a
+  // difference above 0.1 % is a real problem.
+  if (tsEnv.tsc.ghz === null || Math.abs(tsEnv.tsc.ghz - cTscGhz) / cTscGhz > 1e-3) {
+    warnings.push(`TSC frequency differs by more than 0.1 % between the C run (${cTscGhz} GHz) and the TypeScript run (${tsEnv.tsc.ghz} GHz).`);
   }
   if (!tsEnv.affinity.pinnedAsRequested) {
     warnings.push(`The TypeScript run was not verified as pinned (method: ${tsEnv.affinity.method}).`);
+  }
+  if (ts("p12-tuned", null) === undefined) {
+    warnings.push("These TypeScript results predate Milestone 4b (no tuned-permutation cases); run `npm run bench:final`.");
+  }
+  if (tsEnv.git.dirtyPaths === undefined) {
+    if (tsEnv.git.dirty) {
+      warnings.push(
+        'These TypeScript results use the old dirty check, which counted the run\'s own output files, so their "dirty: true" ' +
+          "does not show whether the source code was committed.",
+      );
+    }
+  } else if (tsEnv.git.dirty) {
+    warnings.push(`The TypeScript run was made with uncommitted source changes: ${tsEnv.git.dirtyPaths.join(", ")}.`);
+  }
+  const probe = readProbe();
+  if (probe === null) {
+    warnings.push("No core-probe results found (bench/results/probe/, bench/config.json); run `npm run bench:probe`.");
   }
 
   const L: string[] = [];
   const now = new Date();
   L.push("# Milestone 4 report: performance benchmarks");
   L.push("");
-  L.push(`Generated: ${now.toISOString()} (from the result files in \`bench/results/\`)`);
+  const resultsLabel = QUICK ? "bench/results-quick" : "bench/results";
+  L.push(`Generated: ${now.toISOString()} (from the result files in \`${resultsLabel}/\`)${QUICK ? " - QUICK SMOKE-TEST DATA" : ""}`);
   L.push("");
   L.push(
-    "All measured numbers below are read from `bench/results/c/*` (ascon-c `getcycles`) and `bench/results/ts/*` " +
-      "(TypeScript and Node built-in crypto). The only hand-typed numbers are the paper's Table 19 values, labelled as such.",
+    `All measured numbers below are read from \`${resultsLabel}/c/*\` (ascon-c \`getcycles\`), \`${resultsLabel}/ts/*\` ` +
+      "(TypeScript and Node built-in crypto), `bench/results/probe/*` and `bench/config.json` (core probe). " +
+      "The only hand-typed numbers are the paper's Table 19 values, labelled as such.",
   );
   L.push("");
   if (warnings.length > 0) {
@@ -433,7 +468,7 @@ function main(): void {
         ["CMake options", `\`${cKey("CMAKE_OPTIONS")}\``],
         ["Compiler flags (opt64 aead.c)", `\`${flagText}\``],
         ["C correctness gate", `ascon-c genkat ctest (compares with the official KATs): ${cKey("C_KAT_GATE")}`],
-        ["Pinning", `${cKey("PIN_METHOD")} (logical CPU ${cKey("PINNED_CPU")})`],
+        ["Pinning", `${cKey("PIN_METHOD")} (logical CPU ${cKey("PINNED_CPU")}; chosen by: ${cKey("PINNED_CPU_SOURCE")})`],
         ["Runs per binary", cKey("RUNS_PER_BINARY")],
         ["Timer", cKey("TIMER")],
         ["TSC frequency", `${cKey("TSC_MHZ")} MHz (source: ${cKey("TSC_SOURCE")})`],
@@ -464,7 +499,16 @@ function main(): void {
           `${tsEnv.affinity.method}; requested CPU ${tsEnv.affinity.requestedCpu} (mask 0x${tsEnv.affinity.requestedMaskHex}); ` +
             `verified mask 0x${tsEnv.affinity.verifiedMaskHex} (read back via PowerShell ProcessorAffinity): ${tsEnv.affinity.pinnedAsRequested ? "pinned as requested" : "NOT as requested"}`,
         ],
-        ["Git commit", `\`${tsEnv.git.commit}\`${tsEnv.git.dirty ? " (working tree had uncommitted changes)" : ""}`],
+        [
+          "Git commit",
+          `\`${tsEnv.git.commit}\`, dirty = ${String(tsEnv.git.dirty)}` +
+            (tsEnv.git.dirtyPaths === undefined
+              ? " (old check, counted generated outputs too)"
+              : tsEnv.git.dirtyPaths.length > 0
+                ? ` (uncommitted: ${tsEnv.git.dirtyPaths.join(", ")})`
+                : " (checked at the start of the run, generated outputs ignored)"),
+        ],
+        ["Power settings", POWER_SETTINGS],
         ["Samples", `${tsEnv.settings.samples} per case, each at least ${tsEnv.settings.minSampleMs} ms (batch size calibrated)`],
         ["Warm-up", tsEnv.settings.warmup],
         ["Timer", tsEnv.settings.timer],
@@ -481,11 +525,61 @@ function main(): void {
   L.push("```bash");
   L.push("npm install");
   L.push("npm run typecheck && npm test && npm run kat:verify   # correctness gate");
+  L.push("npm run bench:probe        # core-type probe; writes bench/config.json (chosen CPU)");
+  L.push("npm run bench:final        # refuses on a dirty tree; typecheck + tests, bench:ts, bench:c, report:m4");
+  L.push("# or step by step:");
+  L.push("npm run bench:ts           # TypeScript + Node crypto, pinned to the CPU in bench/config.json");
   L.push("npm run bench:c            # C baseline in WSL Ubuntu (clones/builds ascon-c under ~/ascon-bench)");
-  L.push("npm run bench:ts           # TypeScript + Node crypto, pinned to logical CPU 2");
   L.push("npm run report:m4          # this report");
+  L.push("npm run perf:diagnose      # reports/perf-diagnosis.md (profiles, allocations, mode-layer share)");
   L.push("```");
   L.push("");
+
+  // 1b. Core-type probe ------------------------------------------------------
+  L.push("### Core-type probe (which logical CPU is a fast core?)");
+  L.push("");
+  if (probe === null) {
+    L.push("No probe data. Run `npm run bench:probe`.");
+  } else {
+    const fastWin = new Set(probe.summary.windows.fastGroup);
+    L.push(
+      "The Ryzen AI 9 HX 370 mixes Zen 5 and Zen 5c cores. `npm run bench:probe` measured every logical CPU on both sides: " +
+        "on Windows, the tuned p^12 pinned to each CPU (same `start /affinity` method as bench-ts, mask verified); in WSL, the " +
+        "effective core frequency from a dependent chain of 1-cycle `add` instructions (`scripts/probe/freq.c`, chain verified " +
+        `with objdump: ${probe.objdump}). Groups are split at the largest relative gap; a split counts as clear at a gap of ` +
+        `x${fmt(probe.summary.clearGapThreshold)} or more.`,
+    );
+    L.push("");
+    L.push(
+      ...table(
+        ["Logical CPU", "Windows: tuned p^12 median ns", "Windows group", "WSL: effective GHz (median)", "WSL: sched_getcpu"],
+        probe.windows.map((w) => {
+          const v = probe.wsl.find((r) => r.cpu === w.cpu);
+          return [
+            `${w.cpu}${w.cpu === probe.config.cpu ? " **(chosen)**" : ""}`,
+            fmt(w.medianNs),
+            fastWin.has(w.cpu) ? "fast" : "slow",
+            v === undefined ? "n/a" : v.ghz.toFixed(2),
+            v === undefined ? "n/a" : String(v.reportedCpu),
+          ];
+        }),
+      ),
+    );
+    L.push("");
+    L.push(
+      `- **Windows:** two clear clusters (gap x${probe.summary.windows.gapRatio.toFixed(2)}): fast CPUs ${probe.summary.windows.fastGroup.join(", ")}; ` +
+        `slow CPUs ${probe.summary.windows.slowGroup.join(", ")}. The fast/slow ratio is consistent with Zen 5 vs Zen 5c cores; ` +
+        "the core type itself is inferred from speed, not read from a hardware register.",
+    );
+    L.push(
+      `- **WSL:** ${probe.summary.wsl.clear ? `clusters found (gap x${probe.summary.wsl.gapRatio.toFixed(2)}).` : `no clear clusters (gap x${probe.summary.wsl.gapRatio.toFixed(3)}): all ${probe.wsl.length} logical CPUs ran at ${probe.summary.wsl.minGhz.toFixed(2)}-${probe.summary.wsl.maxGhz.toFixed(2)} GHz, i.e. every WSL CPU behaved like a fast core. WSL's logical CPUs are virtual processors that the Hyper-V scheduler places on physical cores; the data shows a busy one is given a fast core, so \`taskset -c N\` in WSL does not select a physical core.`}`,
+    );
+    L.push(`- **Chosen:** logical CPU **${probe.config.cpu}**. ${probe.config.reason}`);
+    L.push(
+      `- **Core frequency for estimates:** ${probe.config.coreGhz} GHz (${probe.config.coreGhzSource}), vs TSC ${fmt(cTscGhz)} GHz.`,
+    );
+    L.push("");
+  }
 
   // 2. C results in Table 19 layout -----------------------------------------
   const sizeHeader = ["1", "8", "16", "32", "64", "1536", "long (2048)"];
@@ -560,6 +654,7 @@ function main(): void {
     fmt(cMed("ascon128v12", "opt64", 1) / cMed("ascon128v12", "opt64", C_LONG)),
     fmt(cMed("ascon128v12", "ref", 1) / cMed("ascon128v12", "ref", C_LONG)),
     fmt(ratioOrNull(tsCpb("ascon128-v12-encrypt", 1), tsCpb("ascon128-v12-encrypt", tsLong))),
+    fmt(ratioOrNull(tsCpb("ascon128-v12-encrypt-tuned", 1), tsCpb("ascon128-v12-encrypt-tuned", tsLong))),
   ]);
   ratioRows.push([
     "(i) Ascon-128a: 1 B cost / long cost",
@@ -567,6 +662,7 @@ function main(): void {
     fmt(cMed("ascon128av12", "opt64", 1) / cMed("ascon128av12", "opt64", C_LONG)),
     fmt(cMed("ascon128av12", "ref", 1) / cMed("ascon128av12", "ref", C_LONG)),
     fmt(ratioOrNull(tsCpb("ascon128a-v12-encrypt", 1), tsCpb("ascon128a-v12-encrypt", tsLong))),
+    fmt(ratioOrNull(tsCpb("ascon128a-v12-encrypt-tuned", 1), tsCpb("ascon128a-v12-encrypt-tuned", tsLong))),
   ]);
   ratioRows.push([
     "(ii) Ascon-128 long / Ascon-128a long",
@@ -574,6 +670,7 @@ function main(): void {
     fmt(cMed("ascon128v12", "opt64", C_LONG) / cMed("ascon128av12", "opt64", C_LONG)),
     fmt(cMed("ascon128v12", "ref", C_LONG) / cMed("ascon128av12", "ref", C_LONG)),
     fmt(ratioOrNull(tsCpb("ascon128-v12-encrypt", tsLong), tsCpb("ascon128a-v12-encrypt", tsLong))),
+    fmt(ratioOrNull(tsCpb("ascon128-v12-encrypt-tuned", tsLong), tsCpb("ascon128a-v12-encrypt-tuned", tsLong))),
   ]);
   ratioRows.push([
     "(iii) Ascon-Hash long / Ascon-128 long",
@@ -581,6 +678,7 @@ function main(): void {
     fmt(cMed("asconhashv12", "opt64", C_LONG) / cMed("ascon128v12", "opt64", C_LONG)),
     fmt(cMed("asconhashv12", "ref", C_LONG) / cMed("ascon128v12", "ref", C_LONG)),
     fmt(ratioOrNull(tsCpb("asconhash-v12", tsLong), tsCpb("ascon128-v12-encrypt", tsLong))),
+    fmt(ratioOrNull(tsCpb("asconhash-v12-tuned", tsLong), tsCpb("ascon128-v12-encrypt-tuned", tsLong))),
   ]);
   L.push("## 4. Paper vs measured: ratios (key table)");
   L.push("");
@@ -589,7 +687,7 @@ function main(): void {
       "Ratios do not depend on the TSC frequency, so they are the fairest paper-vs-measured comparison.",
   );
   L.push("");
-  L.push(...table(["Ratio", "Paper (Table 19)", "C opt64", "C ref", "TypeScript"], ratioRows));
+  L.push(...table(["Ratio", "Paper (Table 19)", "C opt64", "C ref", "TypeScript (readable)", "TypeScript (tuned)"], ratioRows));
   L.push("");
 
   // 5. TypeScript tables ----------------------------------------------------
@@ -601,24 +699,38 @@ function main(): void {
   );
   L.push("");
 
-  // 5a. Permutation
+  // 5a. Permutation, three tiers
   const pU = ts("p12-uint32", null);
   const pB = ts("p12-bigint", null);
-  L.push("### 5a. Permutation p^12 only");
+  const pT = ts("p12-tuned", null);
+  L.push("### 5a. Permutation p^12 only: three tiers");
   L.push("");
   L.push(
     ...table(
-      ["Implementation", "median ns/call", "IQR ns [Q1, Q3]", "TSC cycles/call"],
-      [pU, pB]
+      ["Implementation", "median ns/call", "IQR ns [Q1, Q3]", "TSC cycles/call", "est. core cycles/call"],
+      [pB, pU, pT]
         .filter((r): r is TsRow => r !== undefined)
-        .map((r) => [r.label, fmtNs(r.medianNs), `[${fmtNs(r.q1Ns)}, ${fmtNs(r.q3Ns)}]`, fmt(r.medianNs * (tsEnv.tsc.ghz ?? Number.NaN))]),
+        .map((r) => [
+          r.label,
+          fmtNs(r.medianNs),
+          `[${fmtNs(r.q1Ns)}, ${fmtNs(r.q3Ns)}]`,
+          fmt(r.medianNs * (tsEnv.tsc.ghz ?? Number.NaN)),
+          probe === null ? "n/a" : fmt(r.medianNs * probe.config.coreGhz),
+        ]),
     ),
   );
   L.push("");
   if (pU !== undefined && pB !== undefined) {
-    L.push(`**Speedup of the Uint32Array version over BigInt: ${fmtRatio(pB.medianNs / pU.medianNs)}** (ratio of medians).`);
-    L.push("");
+    L.push(`- **Readable Uint32Array vs BigInt: ${fmtRatio(pB.medianNs / pU.medianNs)}** faster (ratio of medians).`);
   }
+  if (pU !== undefined && pT !== undefined) {
+    L.push(`- **Tuned vs readable Uint32Array: ${fmtRatio(pU.medianNs / pT.medianNs)}** faster.`);
+  }
+  if (pB !== undefined && pT !== undefined) {
+    L.push(`- **Tuned vs BigInt: ${fmtRatio(pB.medianNs / pT.medianNs)}** faster.`);
+  }
+  L.push("- Why the readable version is slow, with profiles and allocation counts: `reports/perf-diagnosis.md`.");
+  L.push("");
 
   // 5b/5c. Per-function tables
   L.push("### 5b. Full operations, every function and size");
@@ -710,6 +822,155 @@ function main(): void {
     ),
   );
   L.push("");
+  L.push("Same comparison with the **tuned** permutation:");
+  L.push("");
+  L.push(
+    ...table(
+      ["Size (B)", "Ascon-AEAD128 [tuned] ns", "AES-128-GCM ns", "ChaCha20-Poly1305 ns", "AEAD128 [tuned] / GCM", "AEAD128 [tuned] / ChaCha", "Hash256 [tuned] / SHA-256"],
+      sizes.map((size) => {
+        const aSp = ts("asconaead128-sp800-232-encrypt-tuned", size)?.medianNs ?? null;
+        const gcm = ts("node-aes-128-gcm-encrypt", size)?.medianNs ?? null;
+        const cha = ts("node-chacha20-poly1305-encrypt", size)?.medianNs ?? null;
+        const h256 = ts("asconhash256-sp800-232-tuned", size)?.medianNs ?? null;
+        const sha = ts("node-sha256", size)?.medianNs ?? null;
+        return [
+          String(size),
+          aSp === null ? "n/a" : fmtNs(aSp),
+          gcm === null ? "n/a" : fmtNs(gcm),
+          cha === null ? "n/a" : fmtNs(cha),
+          fmtRatio(ratioOrNull(aSp, gcm)),
+          fmtRatio(ratioOrNull(aSp, cha)),
+          fmtRatio(ratioOrNull(h256, sha)),
+        ];
+      }),
+    ),
+  );
+  L.push("");
+
+  // 5e. Readable vs tuned full operations
+  const operations: [string, string][] = [
+    ["Ascon-128 encrypt", "ascon128-v12-encrypt"],
+    ["Ascon-128 decrypt", "ascon128-v12-decrypt"],
+    ["Ascon-128a encrypt", "ascon128a-v12-encrypt"],
+    ["Ascon-128a decrypt", "ascon128a-v12-decrypt"],
+    ["Ascon-Hash", "asconhash-v12"],
+    ["Ascon-AEAD128 encrypt", "asconaead128-sp800-232-encrypt"],
+    ["Ascon-Hash256", "asconhash256-sp800-232"],
+  ];
+  L.push("### 5e. Readable vs tuned permutation: full operations (median ns/call)");
+  L.push("");
+  L.push(
+    "Same mode code (src/aead.ts, src/hash.ts, unchanged); only the injected permutation differs. Speedup = readable / tuned.",
+  );
+  L.push("");
+  const opRows: string[][] = [];
+  for (const [name, id] of operations) {
+    for (const size of sizes) {
+      const readable = ts(id, size)?.medianNs ?? null;
+      const tuned = ts(`${id}-tuned`, size)?.medianNs ?? null;
+      if (readable === null && tuned === null) {
+        continue;
+      }
+      opRows.push([name, String(size), readable === null ? "n/a" : fmtNs(readable), tuned === null ? "n/a" : fmtNs(tuned), fmtRatio(ratioOrNull(readable, tuned))]);
+    }
+  }
+  L.push(...table(["Operation", "Size (B)", "readable ns", "tuned ns", "speedup"], opRows));
+  L.push("");
+
+  // 5f. TS (tuned) vs C
+  L.push("### 5f. TypeScript (tuned) vs C slowdown (cycles/byte, TS / C)");
+  L.push("");
+  L.push(`As in 5c, the C "long" (${C_LONG} B) value is used for the ${tsLong} B column.`);
+  L.push("");
+  const tunedSlowRows: string[][] = [];
+  for (const [name, tsId, cAlg] of pairs) {
+    for (const [tsSize, cSize] of [
+      [64, 64],
+      [1536, 1536],
+      [tsLong, C_LONG],
+    ] as const) {
+      const tsValue = tsCpb(`${tsId}-tuned`, tsSize);
+      tunedSlowRows.push([
+        name,
+        tsSize === tsLong ? `${tsLong} (C: ${C_LONG})` : String(tsSize),
+        fmt(tsValue),
+        fmtC(cMed(cAlg, "opt64", cSize)),
+        fmtRatio(ratioOrNull(tsValue, cMed(cAlg, "opt64", cSize))),
+        fmtC(cMed(cAlg, "ref", cSize)),
+        fmtRatio(ratioOrNull(tsValue, cMed(cAlg, "ref", cSize))),
+      ]);
+    }
+  }
+  L.push(...table(["Function", "Size (B)", "TS tuned cpb", "C opt64 cpb", "TS / opt64", "C ref cpb", "TS / ref"], tunedSlowRows));
+  L.push("");
+
+  // 5g. Permutation vs mode-layer share
+  L.push("### 5g. Permutation vs mode layer (Ascon-128a encrypt)");
+  L.push("");
+  L.push(
+    "The case `ascon128a-v12-encrypt-noperm` runs the same encryption with a **no-op permutation**, so it measures the mode " +
+      "layer alone (word loads/stores, padding copies, output buffers, input validation). Mode-layer share = no-op time / full time. " +
+      "Profiles and allocation counts for 1536 B: `reports/perf-diagnosis.md`.",
+  );
+  L.push("");
+  L.push(
+    ...table(
+      ["Size (B)", "mode layer only ns", "full, readable ns", "mode share (readable)", "full, tuned ns", "mode share (tuned)"],
+      sizes.map((size) => {
+        const mode = ts("ascon128a-v12-encrypt-noperm", size)?.medianNs ?? null;
+        const readable = ts("ascon128a-v12-encrypt", size)?.medianNs ?? null;
+        const tuned = ts("ascon128a-v12-encrypt-tuned", size)?.medianNs ?? null;
+        const pct = (a: number | null, b: number | null): string => (a === null || b === null ? "n/a" : `${fmt((100 * a) / b)} %`);
+        return [
+          String(size),
+          mode === null ? "n/a" : fmtNs(mode),
+          readable === null ? "n/a" : fmtNs(readable),
+          pct(mode, readable),
+          tuned === null ? "n/a" : fmtNs(tuned),
+          pct(mode, tuned),
+        ];
+      }),
+    ),
+  );
+  L.push("");
+
+  // 5h. Estimated core cycles/byte
+  L.push("### 5h. Estimated core cycles/byte");
+  L.push("");
+  if (probe === null) {
+    L.push("Needs the core probe (`npm run bench:probe`).");
+  } else {
+    const factor = probe.config.coreGhz / cTscGhz;
+    L.push(
+      `**Estimate, not a measurement.** Method: estimated core cycles/byte = TSC cycles/byte x (core GHz / TSC GHz) = ` +
+        `TSC cycles/byte x (${probe.config.coreGhz} / ${fmt(cTscGhz)}) = TSC cycles/byte x **${fmt(factor)}**. ` +
+        `The core GHz is the effective frequency of logical CPU ${probe.config.cpu} measured by the core probe in WSL ` +
+        "(dependent add chain). This assumes the benchmark ran at that same frequency throughout; with turbo boost the " +
+        "real frequency can vary, and the TypeScript side ran on Windows, where the core frequency was not measured directly " +
+        "(the probe shows its CPU is in the fast group).",
+    );
+    L.push("");
+    const estRows: string[][] = [];
+    for (const alg of C_ALGS) {
+      for (const impl of C_IMPLS) {
+        estRows.push([`${alg.name} (C ${impl})`, ...C_SIZES.map((s) => fmt(cMed(alg.id, impl, s) * factor))]);
+      }
+    }
+    L.push(...table(["Algorithm", ...sizeHeader], estRows));
+    L.push("");
+    L.push("TypeScript, tuned permutation (estimated core cycles/byte):");
+    L.push("");
+    const tsEstSizes = [1, 64, 1536, tsLong];
+    L.push(
+      ...table(
+        ["Function", ...tsEstSizes.map(String)],
+        operations
+          .filter(([, id]) => ts(`${id}-tuned`, 64) !== undefined)
+          .map(([name, id]) => [name, ...tsEstSizes.map((s) => fmt(tsCpb(`${id}-tuned`, s) === null ? null : tsCpb(`${id}-tuned`, s)! * factor))]),
+      ),
+    );
+    L.push("");
+  }
 
   // 6. Limitations ----------------------------------------------------------
   L.push("## 6. Limitations");
@@ -721,9 +982,14 @@ function main(): void {
       "so C and TypeScript use the same unit, but neither is a true core-cycle count.",
     "**Turbo boost was not disabled**, and the operating system controls the core frequency. Clock speed can differ between " +
       "runs and between the C and TypeScript runs.",
-    "**Hybrid CPU.** The Ryzen AI 9 HX 370 mixes Zen 5 and Zen 5c cores. Whether logical CPU 2 is a Zen 5 or Zen 5c core is " +
-      "unverified, and WSL's CPU numbering may not map to the same physical core as Windows' numbering, so the C and " +
-      "TypeScript runs may not have used the same core even though both requested logical CPU 2.",
+    "**Hybrid CPU.** The Ryzen AI 9 HX 370 mixes Zen 5 and Zen 5c cores. " +
+      (probe === null
+        ? "No core-probe data is available, so the core type of the benchmark CPU is unverified."
+        : `Evidence from the core probe: on Windows, logical CPU ${probe.config.cpu} is in the fast group ` +
+          `(CPUs ${probe.summary.windows.fastGroup.join(", ")}), so the TypeScript run used a fast core. In WSL every logical CPU ran at ` +
+          `${probe.summary.wsl.minGhz.toFixed(2)}-${probe.summary.wsl.maxGhz.toFixed(2)} GHz, i.e. like a fast core. `) +
+      "Windows and WSL CPU numbers are NOT the same physical core: WSL's CPUs are virtual processors scheduled by Hyper-V, so " +
+      "the C and TypeScript runs used the same core TYPE (by the probe's evidence) but not necessarily the same physical core.",
     "**WSL2 virtualization.** The C baseline runs inside a Hyper-V virtual machine (lscpu: hypervisor vendor Microsoft). " +
       "Scheduling and timer behaviour can differ from bare-metal Linux.",
     "**Windows background noise.** Other processes, power management and interrupts were not controlled. The IQR and the " +
@@ -735,8 +1001,11 @@ function main(): void {
     "**Node crypto is native code.** AES-128-GCM, ChaCha20-Poly1305 and SHA-256 run as OpenSSL C/assembly, and AES uses the " +
       "AES-NI hardware instructions. The comparison is \"TypeScript Ascon vs native library\", not \"Ascon vs AES as algorithms\".",
     `**Message lengths differ slightly.** getcycles' "long" is ${C_LONG} bytes; the TypeScript "long" is ${tsLong} bytes.`,
-    "**Readability-first TypeScript.** The TypeScript implementation was written for clarity and correctness (Milestones 1-3) " +
-      "and has not been performance-tuned; this benchmark measures it as it is.",
+    "**Two TypeScript permutations.** The readable permutation (Milestones 1-3) is measured unchanged; the tuned one " +
+      "(src/permutation.tuned.ts) is a separate implementation from the same specification, verified against the readable " +
+      "one and all 5,317 official KATs. The mode layer (src/aead.ts, src/hash.ts) is the same, untuned code for both.",
+    "**Estimated core cycles** (5h) rest on one measured frequency and assume it stayed constant during the benchmarks.",
+    "**Power settings** were set by hand and are recorded as stated, not measured: " + POWER_SETTINGS + ".",
   ]) {
     L.push(`- ${item}`);
   }
@@ -754,7 +1023,56 @@ function main(): void {
 
   mkdirSync(dirname(REPORT_PATH), { recursive: true });
   writeFileSync(REPORT_PATH, L.join("\n"));
-  console.log(`Wrote reports/milestone-4.md${warnings.length > 0 ? ` (with ${warnings.length} warning(s))` : ""}`);
+  console.log(`Wrote ${REPORT_PATH}${warnings.length > 0 ? ` (with ${warnings.length} warning(s))` : ""}`);
+}
+
+/** Core-probe data (bench/results/probe/ + bench/config.json). */
+interface ProbeData {
+  windows: { cpu: number; medianNs: number }[];
+  wsl: { cpu: number; reportedCpu: number; ghz: number }[];
+  summary: {
+    clearGapThreshold: number;
+    windows: { fastGroup: number[]; slowGroup: number[]; gapRatio: number };
+    wsl: { clear: boolean; gapRatio: number; minGhz: number; maxGhz: number };
+  };
+  config: { cpu: number; reason: string; coreGhz: number; coreGhzSource: string };
+  objdump: string;
+}
+
+/**
+ * Reads the core-probe results, or null if they are missing.
+ *
+ * @returns Probe data or null.
+ */
+function readProbe(): ProbeData | null {
+  const files = ["windows.csv", "wsl.csv", "summary.json"].map((f) => join(PROBE_DIR, f));
+  if (!files.every((f) => existsSync(f)) || !existsSync(CONFIG_PATH)) {
+    return null;
+  }
+  const rows = (file: string): number[][] =>
+    readFileSync(file, "utf8")
+      .trim()
+      .split(/\r?\n/)
+      .slice(1)
+      .map((line) => line.split(",").map(Number));
+  const envPath = join(PROBE_DIR, "wsl-environment.txt");
+  const objdump = existsSync(envPath) ? (/^OBJDUMP_CHECK=(.*)$/m.exec(readFileSync(envPath, "utf8"))?.[1] ?? "not recorded") : "not recorded";
+  return {
+    // windows.csv: cpu,verified_mask_hex,median_ns,... (mask is hex text, so take columns 0 and 2)
+    windows: readFileSync(files[0]!, "utf8")
+      .trim()
+      .split(/\r?\n/)
+      .slice(1)
+      .map((line) => {
+        const parts = line.split(",");
+        return { cpu: Number(parts[0]), medianNs: Number(parts[2]) };
+      }),
+    // wsl.csv: requested_cpu,reported_cpu,median_ghz,min_ghz,max_ghz,samples
+    wsl: rows(files[1]!).map((r) => ({ cpu: r[0]!, reportedCpu: r[1]!, ghz: r[2]! })),
+    summary: JSON.parse(readFileSync(files[2]!, "utf8")) as ProbeData["summary"],
+    config: JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as ProbeData["config"],
+    objdump,
+  };
 }
 
 /**

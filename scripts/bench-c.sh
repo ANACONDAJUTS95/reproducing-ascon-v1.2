@@ -8,7 +8,8 @@
 #                     npm run bench:c -- --quick (smoke test: 1 run, separate folder)
 # Run inside WSL:     bash scripts/bench-c.sh [--quick] [--cpu N]
 #
-# Pinned CPU: --cpu N, or the CPU environment variable, default 2.
+# Pinned CPU (first match wins): --cpu N, environment ASCON_BENCH_CPU or CPU,
+# "cpu" in bench/config.json (written by npm run bench:probe), default 2.
 #
 # How the build is done (taken from ascon-c's README "Build and benchmark"
 # section and its CMakeLists.txt, not guessed):
@@ -30,18 +31,38 @@ set -euo pipefail
 
 QUICK=0
 RUNS=5
-CPU="${CPU:-2}"
+CPU_ARG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --quick) QUICK=1; RUNS=1 ;;
-    --cpu) CPU="$2"; shift ;;
-    --cpu=*) CPU="${1#*=}" ;;
+    --cpu) CPU_ARG="$2"; shift ;;
+    --cpu=*) CPU_ARG="${1#*=}" ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
 done
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Resolve the CPU (same rule as scripts/lib/bench-config.ts).
+CONFIG_FILE="$REPO/bench/config.json"
+if [ -n "$CPU_ARG" ]; then
+  CPU="$CPU_ARG"; CPU_SOURCE="--cpu argument"
+elif [ -n "${ASCON_BENCH_CPU:-}" ]; then
+  CPU="$ASCON_BENCH_CPU"; CPU_SOURCE="environment variable ASCON_BENCH_CPU"
+elif [ -n "${CPU:-}" ]; then
+  CPU_SOURCE="environment variable CPU"
+elif [ -f "$CONFIG_FILE" ]; then
+  CPU="$(sed -n 's/^ *"cpu": *\([0-9][0-9]*\).*/\1/p' "$CONFIG_FILE" | head -1)"
+  CPU_SOURCE="bench/config.json"
+  if [ -z "$CPU" ]; then
+    echo "bench/config.json has no numeric \"cpu\" entry" >&2
+    exit 1
+  fi
+else
+  CPU=2; CPU_SOURCE="default (bench/config.json not found)"
+fi
+case "$CPU" in ''|*[!0-9]*) echo "CPU must be a non-negative integer, got '$CPU'" >&2; exit 1 ;; esac
 BENCH_HOME="$HOME/ascon-bench"
 SRC_DIR="$BENCH_HOME/ascon-c"
 TAG="v1.2.8"
@@ -167,6 +188,7 @@ ENV_FILE="$OUT_DIR/environment.txt"
   echo "MODE=$([ "$QUICK" = 1 ] && echo quick || echo full)"
   echo "RUNS_PER_BINARY=$RUNS"
   echo "PINNED_CPU=$CPU"
+  echo "PINNED_CPU_SOURCE=$CPU_SOURCE"
   echo "PIN_METHOD=taskset -c $CPU"
   echo "ASCON_C_REPO=https://github.com/ascon/ascon-c"
   echo "ASCON_C_TAG=$TAG"

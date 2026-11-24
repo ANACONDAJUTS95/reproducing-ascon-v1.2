@@ -170,35 +170,65 @@ These SP 800-232 features are **not implemented**:
 - Ascon-XOF128
 - Ascon-CXOF128
 
-## Benchmarks (Milestone 4)
+## Benchmarks (Milestones 4 and 4b)
 
-Three sets of measurements, written to `bench/results/` and summarized in `reports/milestone-4.md`:
+Measurements are written to `bench/results/` and summarized in `reports/milestone-4.md`:
 
 - **C baseline:** the designers' reference code (`ascon-c`, tag `v1.2.8`), `ref` and `opt64`
   implementations, measured with its own `getcycles` program (rdtsc cycles). It is cloned and built
   **outside this repository** under `~/ascon-bench` in WSL. No ascon-c code is copied into this repo.
   The C build must pass ascon-c's own KAT check before it is timed.
-- **TypeScript:** the permutation (Uint32Array vs BigInt) and the full Ascon operations from `src/`,
-  run as compiled JavaScript under plain `node`, pinned to one logical CPU. Every function is checked
-  against official KAT records before it is timed.
+- **TypeScript:** the permutation in three tiers (naive BigInt, readable Uint32Array, tuned), and the
+  full Ascon operations from `src/` with the readable AND the tuned permutation injected into the same
+  mode code, plus the mode layer alone (no-op permutation). Run as compiled JavaScript under plain
+  `node`, pinned to one logical CPU. Every function is checked against official KAT records before it
+  is timed.
 - **Node built-in crypto:** AES-128-GCM, ChaCha20-Poly1305 and SHA-256 (native OpenSSL) as baselines.
+
+The **tuned permutation** (`src/permutation.tuned.ts`) is written from the same specification as the
+readable one, keeps the state in local variables and allocates nothing per call. It is about 27x faster
+than the readable version; `reports/perf-diagnosis.md` explains why the readable one is slow (frozen
+rotation table, per-call constants array, not allocation) with CPU profiles and allocation counts.
 
 ```bash
 npm run typecheck && npm test && npm run kat:verify   # correctness gate first
-npm run bench:c            # C baseline (WSL); add -- --quick for a smoke test
-npm run bench:ts           # TypeScript + Node crypto; add -- --quick for a smoke test
-npm run report:m4          # writes reports/milestone-4.md from the result files
+npm run bench:probe        # core-type probe (about 2 minutes); writes bench/config.json
+npm run bench:final        # the clean final run (see below)
+npm run perf:diagnose      # profiles + allocation counts -> reports/perf-diagnosis.md
+
+# individual steps (add -- --quick for a smoke test; quick results go to bench/results-quick/)
+npm run bench:ts           # TypeScript + Node crypto
+npm run bench:c            # C baseline (WSL)
+npm run report:m4          # reports/milestone-4.md (report:m4 -- --quick for the smoke-test data)
 ```
 
-**Requirements:** Windows with WSL2 and the `Ubuntu` distribution, with `build-essential`, `cmake`
-and `git` installed (`sudo apt install build-essential cmake git`). `bench:c` is called through
-`wsl -d Ubuntu`. Quick runs write to `bench/results-quick/` (gitignored), so they never overwrite the
-full results.
+**`bench:final`** refuses to start if the working tree has uncommitted changes outside the generated
+outputs (`bench/results/**`, `reports/**`, `dist-bench/`), then runs typecheck and tests, `bench:ts`,
+`bench:c` and `report:m4`, and prints the dirty flag. The dirty check runs at the **start** of a
+benchmark and ignores generated outputs, and the remaining changed paths are recorded in
+`bench/results/ts/environment.json` as `dirtyPaths`. (The Milestone 4 check ran after the script had
+already written its own result files, so it always reported `dirty: true`.)
 
-**Pinning:** both sides request logical CPU 2. In WSL this uses `taskset -c 2`. On Windows,
-`bench-ts` relaunches itself with `cmd.exe start "" /b /wait /affinity 4` and then reads its own
-`ProcessorAffinity` back through PowerShell to verify the pin. WSL and Windows may number CPUs
-differently, and whether CPU 2 is a Zen 5 or Zen 5c core is unverified (see the report's limitations).
+**Core-type probe (`bench:probe`).** The Ryzen AI 9 HX 370 mixes fast Zen 5 and slower Zen 5c cores.
+The probe times the tuned p^12 pinned to every logical CPU on Windows, and measures every logical CPU's
+effective clock in WSL with a dependent `add` chain (`scripts/probe/freq.c`, checked with objdump). It
+picks one CPU that is fast on both sides and writes it to `bench/config.json`, which `bench:ts` and
+`bench:c` read (override with `ASCON_BENCH_CPU`, or `--cpu N`). Result on this machine: on Windows,
+logical CPUs 0-7 form the fast group and 8-23 the slow group; in WSL every logical CPU runs at about
+5 GHz, because WSL's CPUs are virtual processors that Hyper-V places on physical cores. So the same
+index does not mean the same physical core on both sides (see the report).
+
+**Pinning:** on Windows, `bench-ts` relaunches itself with `cmd.exe start "" /b /wait /affinity <mask>`
+and reads its own `ProcessorAffinity` back through PowerShell to verify the pin; in WSL, `bench-c` uses
+`taskset -c <cpu>`.
+
+**Power settings used for the recorded runs:** plugged in, G-Helper **Turbo** profile, **iGPU only**,
+Windows **Energy Saver off**, Windows power mode **Best performance**. (The first Milestone 4 run was
+made with Energy Saver on and was about 2.5x slower; see the git history.)
+
+**Requirements:** Windows with WSL2 and the `Ubuntu` distribution, with `build-essential`, `cmake`
+and `git` installed (`sudo apt install build-essential cmake git`). `bench:c` and the WSL half of
+`bench:probe` are called through `wsl -d Ubuntu`.
 
 ## Project layout
 
@@ -212,7 +242,8 @@ src/
   variants.ts            parameter sets (rate, rounds, IV) for each variant + validation
   version-helpers.ts     byte order, padding, domain separation (one branch per spec version)
   constants.ts           round constants, rotation amounts, round-count helpers
-  permutation.ts         main permutation (32-bit hi/lo halves)
+  permutation.ts         main permutation (32-bit hi/lo halves), readable reference
+  permutation.tuned.ts   tuned permutation: same interface and results, no allocations (Milestone 4b)
   permutation.bigint.ts  BigInt reference permutation (cross-checking only)
   hex.ts                 hex <-> words / bytes helpers
 test/
@@ -223,6 +254,8 @@ test/
   sp800-232.test.ts      Milestone 3: SP 800-232 KATs, Hash256 self-test, properties, helpers, validation
   cross-version.test.ts  Milestone 3: v1.2 vs SP 800-232 differ; no cross-decryption; shared permutation
   stats.test.ts          Milestone 4: median / quartile helpers used by the benchmarks
+  permutation.tuned.test.ts  Milestone 4b: tuned permutation vs paper, readable version, all 5 KAT sets, planted bug
+  bench-lib.test.ts      Milestone 4b: dirty-flag path filtering, fast/slow core split
   helpers/               KAT parser, seeded RNG, byte comparison, counting permutation, AEAD property tests
   kat/v1.2/              official v1.2 KAT files + SOURCE.md (ascon-c tag v1.2.8)
   kat/sp800-232/         official SP 800-232 KAT files + SOURCE.md (ascon-c commit 446347f2)
@@ -234,8 +267,13 @@ scripts/
   bench-c.sh             C baseline: builds ascon-c in WSL (~/ascon-bench) and runs getcycles
   bench-ts.ts            TypeScript + Node crypto benchmarks (compiled to dist-bench/, run with node)
   report-m4.ts           reads bench/results/ and writes reports/milestone-4.md
-  lib/stats.ts           median and quartiles (tested in test/stats.test.ts)
-bench/results/           raw benchmark output (c/ and ts/), committed
+  bench-final.ts         clean final run: refuses on a dirty tree, then gate + benchmarks + report
+  core-probe.ts          core-type probe (Windows side) + chooses bench/config.json
+  perf-diagnose.ts       profiles / allocations / mode-layer share -> reports/perf-diagnosis.md
+  probe/freq.c           effective-GHz probe (dependent add chain), WSL side; probe/freq-probe.sh runs it
+  lib/                   stats, affinity (pinning), git-status (dirty flag), bench-config, cluster
+bench/config.json        benchmark CPU chosen by the core probe, with the reason
+bench/results/           raw benchmark output (c/, ts/, probe/, perf/), committed
 reports/                 generated reports
 ```
 

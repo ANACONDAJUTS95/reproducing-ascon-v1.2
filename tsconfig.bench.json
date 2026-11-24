@@ -6,5 +6,5 @@
     "declaration": false,
     "sourceMap": false
   },
-  "include": ["scripts/bench-ts.ts"]
+  "include": ["scripts/bench-ts.ts", "scripts/core-probe.ts", "scripts/perf-diagnose.ts"]
 }

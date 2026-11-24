@@ -1,0 +1,62 @@
+{
+  "generatedBy": "scripts/core-probe.ts",
+  "timestamp": "2026-11-24T04:18:21.800Z",
+  "logicalCpus": 24,
+  "clearGapThreshold": 1.1,
+  "windows": {
+    "method": "cmd.exe start /affinity <mask> (verified via PowerShell ProcessorAffinity)",
+    "metric": "tuned p^12 median ns/call (lower = faster)",
+    "fastGroup": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "slowGroup": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+    ],
+    "gapRatio": 1.4759497908793973,
+    "clear": true
+  },
+  "wsl": {
+    "method": "taskset -c <cpu> (scripts/probe/freq.c dependent add chain)",
+    "metric": "effective core GHz (higher = faster)",
+    "fastGroup": null,
+    "gapRatio": 1.0119246695333652,
+    "clear": false,
+    "minGhz": 5.002,
+    "maxGhz": 5.0944
+  },
+  "chosen": {
+    "cpu": 2,
+    "windowsMedianNs": 121.8741015625,
+    "wslGhz": 5.002
+  },
+  "candidates": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ]
+}

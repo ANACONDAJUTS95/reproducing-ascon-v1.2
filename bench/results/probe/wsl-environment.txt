@@ -1,0 +1,7 @@
+TIMESTAMP=2026-11-24 12:18:19 PST (UTC+08:00)
+KERNEL=6.6.87.2-microsoft-standard-WSL2
+COMPILER=gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+FLAGS=-O2 -std=c11
+OBJDUMP_CHECK=64 dependent 'add $0x1' on %rax (the chain); other registers at most 1 add (loop counter); no SIMD
+SAMPLES_PER_CPU=15
+LOGICAL_CPUS=24

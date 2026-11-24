@@ -1,5 +1,5 @@
 /**
- * TypeScript + Node built-in crypto benchmarks (Milestone 4).
+ * TypeScript + Node built-in crypto benchmarks (Milestones 4 and 4b).
  *
  * Run with: npm run bench:ts            (full settings)
  *           npm run bench:ts -- --quick (smoke test: fewer samples and sizes;
@@ -10,59 +10,75 @@
  * plain `node`, so no TypeScript loader is active while timing.
  *
  * What is measured
- *   a. Permutation p^12: optimized Uint32Array version vs naive BigInt version.
- *   b. Full operations with the optimized implementation (src/):
+ *   a. Permutation p^12 in THREE tiers: naive BigInt (src/permutation.bigint.ts),
+ *      readable Uint32Array (src/permutation.ts), tuned (src/permutation.tuned.ts).
+ *   b. Full operations, each with the READABLE and with the TUNED permutation
+ *      injected into the same (unchanged) mode code:
  *      Ascon-128 / Ascon-128a (v1.2) encrypt + decrypt, Ascon-Hash (v1.2),
  *      Ascon-AEAD128 (SP 800-232) encrypt, Ascon-Hash256 (SP 800-232).
- *   c. Node's built-in crypto (native OpenSSL): aes-128-gcm and
+ *   c. Mode layer alone: Ascon-128a encrypt with a NO-OP permutation
+ *      (diagnostic only; its output is deliberately not a valid ciphertext).
+ *   d. Node's built-in crypto (native OpenSSL): aes-128-gcm and
  *      chacha20-poly1305 (createCipheriv + update + final + getAuthTag per
  *      message, so the per-call setup cost is included), and sha256.
  *   Message sizes 0 .. 16384 bytes, empty associated data, fixed key/nonce.
  *
  * Method
  *   - Correctness first: every function is checked (Ascon against official
- *     KAT records, Node baselines by an encrypt/decrypt round trip) before
- *     anything is timed. Any mismatch aborts the run.
+ *     KAT records, for the readable AND the tuned permutation; Node baselines
+ *     by an encrypt/decrypt round trip) before anything is timed. Any
+ *     mismatch aborts the run.
  *   - All inputs are allocated before timing. Every result is consumed
  *     (a byte is XORed into a "sink" that is printed at the end), so the JIT
  *     compiler cannot remove the work as dead code.
  *   - Warm-up: at least 10,000 calls AND at least 1 s per case (capped at
- *     10 s), so the JIT has optimized the code before samples are taken.
- *   - Calibration: the batch size N is doubled until one batch takes at
- *     least 50 ms. Then 30 samples of N calls each are timed with
+ *     10 s). Calibration: the batch size N is doubled until one batch takes
+ *     at least 50 ms. Then 30 samples of N calls are timed with
  *     process.hrtime.bigint(); each sample gives ns per call.
  *   - Reported: median ns/call, Q1 and Q3, ns/byte, and TSC-equivalent
  *     cycles/byte = ns/byte x TSC GHz (TSC frequency from the C run's
  *     bench/results/c/environment.txt, so both sides use the same unit).
  *
- * Pinning
- *   With --cpu N (default 2, the same logical CPU index as the C run), the
- *   script relaunches itself pinned to that CPU:
- *     Windows: cmd.exe `start "" /b /wait /affinity <hexmask> node ...`
- *              (pinned from process creation). The child then asks
- *              PowerShell for its own ProcessorAffinity to VERIFY the pin.
- *     Linux:   taskset -c N node ...
- *   --no-pin disables this.
+ * Pinning: the CPU comes from bench/config.json (npm run bench:probe), the
+ * environment variable ASCON_BENCH_CPU, or --cpu N; --no-pin disables it.
+ * The script relaunches itself pinned (scripts/lib/affinity.ts) and the
+ * child verifies its own affinity mask.
+ *
+ * Git state: recorded at the START of the run, before any output is
+ * written, and generated outputs (bench/results/**, reports/**, ...) are
+ * ignored (scripts/lib/git-status.ts). Remaining changes are listed in
+ * environment.json as "dirtyPaths".
  *
  * SECURITY NOTE: JavaScript cannot guarantee constant-time execution. These
  * benchmarks measure speed only and say nothing about side-channel security.
  */
 
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
-import { execFileSync, execSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { permute } from "../src/permutation.js";
+import { permuteTuned } from "../src/permutation.tuned.js";
 import { permuteBigInt } from "../src/permutation.bigint.js";
-import { encrypt, decrypt } from "../src/aead.js";
-import { asconHash, asconHash256 } from "../src/hash.js";
-import { ASCON_128_V12, ASCON_128A_V12, ASCON_AEAD128_SP800_232, type AeadVariant } from "../src/variants.js";
+import { encryptWithPermutation, decryptWithPermutation, type PermutationFn } from "../src/aead.js";
+import { hashWithPermutation } from "../src/hash.js";
+import {
+  ASCON_128_V12,
+  ASCON_128A_V12,
+  ASCON_AEAD128_SP800_232,
+  ASCON_HASH_V12,
+  ASCON_HASH256_SP800_232,
+  type AeadVariant,
+  type HashVariant,
+} from "../src/variants.js";
 import { stateFromHex, stateToHex, bytesToHex, bigintFromHex, bigintToHex } from "../src/hex.js";
 import { parseKat, katBytes, type KatRecord } from "../test/helpers/kat.js";
 import { quartiles } from "./lib/stats.js";
+import { CHILD_ENV, METHOD_ENV, cpuMaskHex, readOwnAffinityMaskHex, reportChildStatus, runNodePinned } from "./lib/affinity.js";
+import { readBenchCpu } from "./lib/bench-config.js";
+import { readRepoState, type RepoState } from "./lib/git-status.js";
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -102,7 +118,8 @@ const QUICK: Settings = {
 /** Command-line options. */
 interface Options {
   readonly quick: boolean;
-  readonly cpu: number | null;
+  /** null = no pinning; undefined = take it from bench/config.json. */
+  readonly cpu: number | null | undefined;
 }
 
 /**
@@ -114,7 +131,7 @@ interface Options {
  */
 function parseOptions(argv: readonly string[]): Options {
   let quick = false;
-  let cpu: number | null = 2;
+  let cpu: number | null | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--quick") {
@@ -129,7 +146,7 @@ function parseOptions(argv: readonly string[]): Options {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
-  if (cpu !== null && (!Number.isInteger(cpu) || cpu < 0 || cpu >= os.cpus().length)) {
+  if (typeof cpu === "number" && (!Number.isInteger(cpu) || cpu < 0 || cpu >= os.cpus().length)) {
     throw new Error(`--cpu must be a logical CPU index between 0 and ${os.cpus().length - 1}`);
   }
   return { quick, cpu };
@@ -158,85 +175,60 @@ function findRepoRoot(): string {
 
 const REPO_ROOT = findRepoRoot();
 
-// ---------------------------------------------------------------------------
-// Pinning
-// ---------------------------------------------------------------------------
-
 /** How (and whether) the process is pinned. */
 interface AffinityInfo {
   readonly requestedCpu: number | null;
+  readonly cpuSource: string;
   readonly requestedMaskHex: string | null;
   readonly method: string;
   readonly verifiedMaskHex: string | null;
   readonly pinnedAsRequested: boolean;
 }
 
+// ---------------------------------------------------------------------------
+// Inputs (all allocated before timing)
+// ---------------------------------------------------------------------------
+
 /**
- * Relaunches this script pinned to one logical CPU and waits for it.
+ * Builds a deterministic message of the given size.
  *
- * Windows: `start /affinity` does not pass the child's exit code back, so the
- * child writes its exit status to a temporary file, which is read here.
- *
- * @param cpu - Logical CPU index.
- * @returns The child's exit code.
+ * @param size - Length in bytes.
+ * @returns New Uint8Array.
  */
-function relaunchPinned(cpu: number): number {
-  const script = fileURLToPath(import.meta.url);
-  const args = process.argv.slice(2);
-  if (process.platform === "win32") {
-    const statusFile = join(os.tmpdir(), `ascon-bench-status-${process.pid}-${Date.now()}.txt`);
-    const mask = (1n << BigInt(cpu)).toString(16).toUpperCase();
-    const quoted = [process.execPath, script, ...args].map((part) => `"${part}"`).join(" ");
-    const command = `start "" /b /wait /affinity ${mask} ${quoted}`;
-    console.log(`[bench-ts] relaunching pinned: ${command}`);
-    spawnSync(process.env["ComSpec"] ?? "cmd.exe", ["/d", "/s", "/c", `"${command}"`], {
-      stdio: "inherit",
-      windowsVerbatimArguments: true,
-      env: {
-        ...process.env,
-        ASCON_BENCH_CHILD: "1",
-        ASCON_BENCH_METHOD: `cmd.exe start /affinity ${mask}`,
-        ASCON_BENCH_STATUS_FILE: statusFile,
-      },
-    });
-    if (!existsSync(statusFile)) {
-      console.error("[bench-ts] pinned child did not report a status");
-      return 1;
-    }
-    const code = Number(readFileSync(statusFile, "utf8").trim());
-    rmSync(statusFile, { force: true });
-    return Number.isInteger(code) ? code : 1;
+function makeMessage(size: number): Uint8Array {
+  const message = new Uint8Array(size);
+  for (let i = 0; i < size; i++) {
+    message[i] = (i * 7 + 3) & 0xff;
   }
-  console.log(`[bench-ts] relaunching pinned: taskset -c ${cpu} node ${script}`);
-  const result = spawnSync("taskset", ["-c", String(cpu), process.execPath, script, ...args], {
-    stdio: "inherit",
-    env: { ...process.env, ASCON_BENCH_CHILD: "1", ASCON_BENCH_METHOD: `taskset -c ${cpu}` },
-  });
-  return result.status ?? 1;
+  return message;
 }
 
 /**
- * Reads the affinity mask of the current process (to verify pinning).
+ * Builds a counting byte sequence start, start+1, ... of the given length.
  *
- * @returns Hex mask, or null if it could not be determined.
+ * @param length - Number of bytes.
+ * @param start - First byte value.
+ * @returns New Uint8Array.
  */
-function readOwnAffinityMaskHex(): string | null {
-  try {
-    if (process.platform === "win32") {
-      const value = execFileSync(
-        "powershell.exe",
-        ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${process.pid}).ProcessorAffinity.ToInt64()`],
-        { encoding: "utf8" },
-      ).trim();
-      return BigInt(value).toString(16).toUpperCase();
-    }
-    const status = readFileSync("/proc/self/status", "utf8");
-    const match = /^Cpus_allowed:\s*([0-9a-fA-F,]+)$/m.exec(status);
-    return match ? BigInt(`0x${match[1]!.replace(/,/g, "")}`).toString(16).toUpperCase() : null;
-  } catch {
-    return null;
-  }
+function counting(length: number, start: number): Uint8Array {
+  return Uint8Array.from({ length }, (_, i) => (start + i) & 0xff);
 }
+
+const EMPTY = new Uint8Array(0);
+const ASCON_KEY = counting(16, 0x00);
+const ASCON_NONCE = counting(16, 0x10);
+const AES_KEY = counting(16, 0x00);
+const CHACHA_KEY = counting(32, 0x00);
+const NODE_NONCE = counting(12, 0x10);
+
+/** Permutation stand-in that does nothing: leaves only the mode layer's work. */
+const NO_PERMUTATION: PermutationFn = () => undefined;
+
+/** The two permutation tiers used for full operations. */
+const TIERS: readonly { readonly suffix: string; readonly label: string; readonly permutation: PermutationFn }[] = [
+  { suffix: "", label: "readable", permutation: permute },
+  { suffix: "-tuned", label: "tuned", permutation: permuteTuned },
+];
 
 // ---------------------------------------------------------------------------
 // Correctness checks (run BEFORE any timing)
@@ -251,7 +243,9 @@ function readOwnAffinityMaskHex(): string | null {
  */
 function check(actual: Uint8Array | null, expected: Uint8Array, label: string): void {
   if (actual === null || bytesToHex(actual) !== bytesToHex(expected)) {
-    throw new Error(`Correctness check FAILED: ${label}\n  expected ${bytesToHex(expected)}\n  actual   ${actual === null ? "null" : bytesToHex(actual)}`);
+    throw new Error(
+      `Correctness check FAILED: ${label}\n  expected ${bytesToHex(expected)}\n  actual   ${actual === null ? "null" : bytesToHex(actual)}`,
+    );
   }
 }
 
@@ -317,22 +311,27 @@ function nodeRoundTrip(algorithm: "aes-128-gcm" | "chacha20-poly1305", message: 
 function runCorrectnessChecks(sizes: readonly number[]): string[] {
   const passed: string[] = [];
 
-  // Permutation: Milestone 1 self-test, both implementations.
+  // Permutation: Milestone 1 self-test, all three implementations.
   const selfTestInput = ["00400c0000000100", "0000000000000000", "0000000000000000", "0000000000000000", "0000000000000000"];
   const selfTestOutput = ["ee9398aadb67f03d", "8bb21831c60f1002", "b48a92db98d5da62", "43189921b8f8e3e8", "348fa5c9d525e140"];
-  const state = stateFromHex(selfTestInput);
-  permute(state, 12);
-  if (stateToHex(state).join() !== selfTestOutput.join()) {
-    throw new Error("Correctness check FAILED: Uint32 permutation self-test");
+  for (const [name, p] of [
+    ["Uint32 readable", permute],
+    ["tuned", permuteTuned],
+  ] as const) {
+    const state = stateFromHex(selfTestInput);
+    p(state, 12);
+    if (stateToHex(state).join() !== selfTestOutput.join()) {
+      throw new Error(`Correctness check FAILED: ${name} permutation self-test`);
+    }
   }
   const bigState = selfTestInput.map((hex) => bigintFromHex(hex));
   permuteBigInt(bigState, 12);
   if (bigState.map((w) => bigintToHex(w)).join() !== selfTestOutput.join()) {
     throw new Error("Correctness check FAILED: BigInt permutation self-test");
   }
-  passed.push("p^12 (Uint32 and BigInt): Milestone 1 self-test");
+  passed.push("p^12 (BigInt, Uint32 readable, tuned): Milestone 1 self-test");
 
-  // AEAD variants: official KAT records (PT 32 B / AD 0 B and PT 32 B / AD 32 B).
+  // AEAD variants: official KAT records, readable AND tuned permutation.
   const aeadKats: [AeadVariant, string][] = [
     [ASCON_128_V12, "test/kat/v1.2/ascon128/LWC_AEAD_KAT_128_128.txt"],
     [ASCON_128A_V12, "test/kat/v1.2/ascon128a/LWC_AEAD_KAT_128_128.txt"],
@@ -348,34 +347,49 @@ function runCorrectnessChecks(sizes: readonly number[]): string[] {
         Uint8Array,
         Uint8Array,
       ];
-      check(encrypt(variant, key, nonce, ad, pt), ct, `${variant.name} encrypt, KAT Count = ${record.count}`);
-      check(decrypt(variant, key, nonce, ad, ct), pt, `${variant.name} decrypt, KAT Count = ${record.count}`);
-      passed.push(`${variant.name} encrypt + decrypt: KAT Count = ${record.count}`);
+      for (const tier of TIERS) {
+        const label = `${variant.name} (${tier.label}), KAT Count = ${record.count}`;
+        check(encryptWithPermutation(variant, key, nonce, ad, pt, tier.permutation), ct, `${label} encrypt`);
+        check(decryptWithPermutation(variant, key, nonce, ad, ct, tier.permutation), pt, `${label} decrypt`);
+      }
+      passed.push(`${variant.name} encrypt + decrypt, readable and tuned: KAT Count = ${record.count}`);
     }
   }
 
-  // Hashes: official KAT records (empty message and the longest message).
-  const hashKats: [string, (m: Uint8Array) => Uint8Array, string][] = [
-    ["Ascon-Hash (v1.2)", asconHash, "test/kat/v1.2/asconhash/LWC_HASH_KAT_256.txt"],
-    ["Ascon-Hash256 (SP 800-232)", asconHash256, "test/kat/sp800-232/asconhash256/LWC_HASH_KAT_128_256.txt"],
+  // Hashes: official KAT records (empty and longest message), both tiers.
+  const hashKats: [HashVariant, string][] = [
+    [ASCON_HASH_V12, "test/kat/v1.2/asconhash/LWC_HASH_KAT_256.txt"],
+    [ASCON_HASH256_SP800_232, "test/kat/sp800-232/asconhash256/LWC_HASH_KAT_128_256.txt"],
   ];
-  for (const [name, hash, path] of hashKats) {
+  for (const [variant, path] of hashKats) {
     const records = loadKat(path);
     for (const record of [records[0]!, records[records.length - 1]!]) {
-      check(hash(katBytes(record, "Msg")), katBytes(record, "MD"), `${name}, KAT Count = ${record.count}`);
-      passed.push(`${name}: KAT Count = ${record.count}`);
+      for (const tier of TIERS) {
+        check(
+          hashWithPermutation(variant, katBytes(record, "Msg"), tier.permutation),
+          katBytes(record, "MD"),
+          `${variant.name} (${tier.label}), KAT Count = ${record.count}`,
+        );
+      }
+      passed.push(`${variant.name}, readable and tuned: KAT Count = ${record.count}`);
     }
   }
 
-  // The exact benchmark inputs: Ascon round trips at every size.
+  // The exact benchmark inputs: Ascon round trips at every size, both tiers.
   for (const size of sizes) {
     const message = makeMessage(size);
     for (const variant of [ASCON_128_V12, ASCON_128A_V12, ASCON_AEAD128_SP800_232]) {
-      const sealed = encrypt(variant, ASCON_KEY, ASCON_NONCE, EMPTY, message);
-      check(decrypt(variant, ASCON_KEY, ASCON_NONCE, EMPTY, sealed), message, `${variant.name} round trip, ${size} B`);
+      for (const tier of TIERS) {
+        const sealed = encryptWithPermutation(variant, ASCON_KEY, ASCON_NONCE, EMPTY, message, tier.permutation);
+        check(
+          decryptWithPermutation(variant, ASCON_KEY, ASCON_NONCE, EMPTY, sealed, tier.permutation),
+          message,
+          `${variant.name} (${tier.label}) round trip, ${size} B`,
+        );
+      }
     }
   }
-  passed.push(`Ascon AEAD round trips on the benchmark inputs (${sizes.length} sizes, 3 variants)`);
+  passed.push(`Ascon AEAD round trips on the benchmark inputs (${sizes.length} sizes, 3 variants, readable and tuned)`);
 
   // Node baselines: encrypt/decrypt round trips at every size; sha256 known answer.
   for (const size of sizes) {
@@ -394,42 +408,6 @@ function runCorrectnessChecks(sizes: readonly number[]): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// Inputs (all allocated before timing)
-// ---------------------------------------------------------------------------
-
-/**
- * Builds a deterministic message of the given size.
- *
- * @param size - Length in bytes.
- * @returns New Uint8Array.
- */
-function makeMessage(size: number): Uint8Array {
-  const message = new Uint8Array(size);
-  for (let i = 0; i < size; i++) {
-    message[i] = (i * 7 + 3) & 0xff;
-  }
-  return message;
-}
-
-/**
- * Builds a counting byte sequence start, start+1, ... of the given length.
- *
- * @param length - Number of bytes.
- * @param start - First byte value.
- * @returns New Uint8Array.
- */
-function counting(length: number, start: number): Uint8Array {
-  return Uint8Array.from({ length }, (_, i) => (start + i) & 0xff);
-}
-
-const EMPTY = new Uint8Array(0);
-const ASCON_KEY = counting(16, 0x00);
-const ASCON_NONCE = counting(16, 0x10);
-const AES_KEY = counting(16, 0x00);
-const CHACHA_KEY = counting(32, 0x00);
-const NODE_NONCE = counting(12, 0x10);
-
-// ---------------------------------------------------------------------------
 // Benchmark cases
 // ---------------------------------------------------------------------------
 
@@ -437,7 +415,7 @@ const NODE_NONCE = counting(12, 0x10);
 interface BenchCase {
   readonly id: string;
   readonly label: string;
-  readonly group: "permutation" | "ascon" | "node";
+  readonly group: "permutation" | "ascon" | "ascon-tuned" | "mode-layer" | "node";
   readonly size: number | null;
   readonly run: () => number;
 }
@@ -451,19 +429,10 @@ interface BenchCase {
 function buildCases(sizes: readonly number[]): BenchCase[] {
   const cases: BenchCase[] = [];
 
-  // a. Permutation only. The state evolves from call to call, so no call can
-  //    be skipped or precomputed.
-  const state32 = stateFromHex(["00400c0000000100", "0", "0", "0", "0"].map((h) => h.padStart(16, "0")));
-  cases.push({
-    id: "p12-uint32",
-    label: "p^12 permutation, Uint32Array (optimized)",
-    group: "permutation",
-    size: null,
-    run: () => {
-      permute(state32, 12);
-      return state32[0]! & 0xff;
-    },
-  });
+  // a. Permutation only, three tiers. The state evolves from call to call,
+  //    so no call can be skipped or precomputed.
+  const selfTestState = (): Uint32Array =>
+    stateFromHex(["00400c0000000100", "0", "0", "0", "0"].map((h) => h.padStart(16, "0")));
   const stateBig = [0x00400c0000000100n, 0n, 0n, 0n, 0n];
   cases.push({
     id: "p12-bigint",
@@ -475,55 +444,91 @@ function buildCases(sizes: readonly number[]): BenchCase[] {
       return Number(stateBig[0]! & 0xffn);
     },
   });
+  const state32 = selfTestState();
+  cases.push({
+    id: "p12-uint32",
+    label: "p^12 permutation, Uint32Array (readable)",
+    group: "permutation",
+    size: null,
+    run: () => {
+      permute(state32, 12);
+      return state32[0]! & 0xff;
+    },
+  });
+  const stateTuned = selfTestState();
+  cases.push({
+    id: "p12-tuned",
+    label: "p^12 permutation, tuned",
+    group: "permutation",
+    size: null,
+    run: () => {
+      permuteTuned(stateTuned, 12);
+      return stateTuned[0]! & 0xff;
+    },
+  });
 
   for (const size of sizes) {
     const message = makeMessage(size);
     const last = (bytes: Uint8Array): number => bytes[bytes.length - 1]!;
 
-    // b. Ascon (optimized implementation in src/).
-    const aead: [string, string, AeadVariant][] = [
-      ["ascon128-v12", "Ascon-128 (v1.2)", ASCON_128_V12],
-      ["ascon128a-v12", "Ascon-128a (v1.2)", ASCON_128A_V12],
-      ["asconaead128-sp800-232", "Ascon-AEAD128 (SP 800-232)", ASCON_AEAD128_SP800_232],
-    ];
-    for (const [id, label, variant] of aead) {
-      cases.push({
-        id: `${id}-encrypt`,
-        label: `${label} encrypt`,
-        group: "ascon",
-        size,
-        run: () => last(encrypt(variant, ASCON_KEY, ASCON_NONCE, EMPTY, message)),
-      });
-      if (variant !== ASCON_AEAD128_SP800_232) {
-        const sealed = encrypt(variant, ASCON_KEY, ASCON_NONCE, EMPTY, message);
+    // b. Ascon, readable and tuned permutation, same mode code.
+    for (const tier of TIERS) {
+      const p = tier.permutation;
+      const group = tier.suffix === "" ? "ascon" : "ascon-tuned";
+      const tag = tier.suffix === "" ? "" : " [tuned]";
+      const aead: [string, string, AeadVariant, boolean][] = [
+        ["ascon128-v12", "Ascon-128 (v1.2)", ASCON_128_V12, true],
+        ["ascon128a-v12", "Ascon-128a (v1.2)", ASCON_128A_V12, true],
+        ["asconaead128-sp800-232", "Ascon-AEAD128 (SP 800-232)", ASCON_AEAD128_SP800_232, false],
+      ];
+      for (const [id, label, variant, withDecrypt] of aead) {
         cases.push({
-          id: `${id}-decrypt`,
-          label: `${label} decrypt`,
-          group: "ascon",
+          id: `${id}-encrypt${tier.suffix}`,
+          label: `${label} encrypt${tag}`,
+          group,
           size,
-          run: () => {
-            const opened = decrypt(variant, ASCON_KEY, ASCON_NONCE, EMPTY, sealed);
-            return opened === null ? 0x100 : opened.length === 0 ? 1 : last(opened);
-          },
+          run: () => last(encryptWithPermutation(variant, ASCON_KEY, ASCON_NONCE, EMPTY, message, p)),
         });
+        if (withDecrypt) {
+          const sealed = encryptWithPermutation(variant, ASCON_KEY, ASCON_NONCE, EMPTY, message, p);
+          cases.push({
+            id: `${id}-decrypt${tier.suffix}`,
+            label: `${label} decrypt${tag}`,
+            group,
+            size,
+            run: () => {
+              const opened = decryptWithPermutation(variant, ASCON_KEY, ASCON_NONCE, EMPTY, sealed, p);
+              return opened === null ? 0x100 : opened.length === 0 ? 1 : last(opened);
+            },
+          });
+        }
       }
+      cases.push({
+        id: `asconhash-v12${tier.suffix}`,
+        label: `Ascon-Hash (v1.2)${tag}`,
+        group,
+        size,
+        run: () => hashWithPermutation(ASCON_HASH_V12, message, p)[0]!,
+      });
+      cases.push({
+        id: `asconhash256-sp800-232${tier.suffix}`,
+        label: `Ascon-Hash256 (SP 800-232)${tag}`,
+        group,
+        size,
+        run: () => hashWithPermutation(ASCON_HASH256_SP800_232, message, p)[0]!,
+      });
     }
+
+    // c. Mode layer alone (diagnostic; output deliberately not a valid ciphertext).
     cases.push({
-      id: "asconhash-v12",
-      label: "Ascon-Hash (v1.2)",
-      group: "ascon",
+      id: "ascon128a-v12-encrypt-noperm",
+      label: "Ascon-128a (v1.2) encrypt, NO-OP permutation (mode layer only)",
+      group: "mode-layer",
       size,
-      run: () => asconHash(message)[0]!,
-    });
-    cases.push({
-      id: "asconhash256-sp800-232",
-      label: "Ascon-Hash256 (SP 800-232)",
-      group: "ascon",
-      size,
-      run: () => asconHash256(message)[0]!,
+      run: () => last(encryptWithPermutation(ASCON_128A_V12, ASCON_KEY, ASCON_NONCE, EMPTY, message, NO_PERMUTATION)),
     });
 
-    // c. Node built-in crypto (native OpenSSL). Each call includes the
+    // d. Node built-in crypto (native OpenSSL). Each call includes the
     //    createCipheriv setup, as an application encrypting one message would.
     cases.push({
       id: "node-aes-128-gcm-encrypt",
@@ -602,7 +607,6 @@ interface CaseResult {
  * @returns Per-sample ns/call values and the batch size used.
  */
 function benchmark(benchCase: BenchCase, settings: Settings): CaseResult {
-  // Warm-up: at least `warmupCalls` calls and at least `warmupNs` (capped).
   let calls = 0;
   let elapsed = 0;
   let batch = 1;
@@ -611,14 +615,10 @@ function benchmark(benchCase: BenchCase, settings: Settings): CaseResult {
     calls += batch;
     batch = Math.min(batch * 2, 1000);
   }
-
-  // Calibration: double N until one batch takes at least minSampleNs.
   let iterations = 1;
   while (timeBatch(benchCase.run, iterations) < settings.minSampleNs) {
     iterations *= 2;
   }
-
-  // Samples.
   const samplesNsPerCall: number[] = [];
   for (let s = 0; s < settings.samples; s++) {
     samplesNsPerCall.push(timeBatch(benchCase.run, iterations) / iterations);
@@ -654,20 +654,6 @@ function readTscGhz(quick: boolean): { ghz: number | null; source: string } {
 }
 
 /**
- * Runs a command and returns trimmed output, or null on failure.
- *
- * @param command - Command line.
- * @returns Output or null.
- */
-function tryRun(command: string): string | null {
-  try {
-    return execSync(command, { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Formats a number for CSV (fixed decimals, empty for null).
  *
  * @param value - Number or null.
@@ -693,13 +679,17 @@ function csvText(text: string): string {
  *
  * @param options - Parsed options.
  * @param affinity - Pinning information.
+ * @param repo - Git state recorded at the start of the run.
  */
-function runBenchmarks(options: Options, affinity: AffinityInfo): void {
+function runBenchmarks(options: Options, affinity: AffinityInfo, repo: RepoState): void {
   const settings = options.quick ? QUICK : FULL;
   const outDir = join(REPO_ROOT, "bench", options.quick ? "results-quick" : "results", "ts");
   const started = new Date();
 
-  console.log(`[bench-ts] mode: ${settings.quick ? "quick" : "full"}; affinity: ${affinity.method} (verified mask: ${affinity.verifiedMaskHex ?? "unknown"})`);
+  console.log(
+    `[bench-ts] mode: ${settings.quick ? "quick" : "full"}; affinity: ${affinity.method} (verified mask: ${affinity.verifiedMaskHex ?? "unknown"}); ` +
+      `git ${repo.commit.slice(0, 7)} dirty=${String(repo.dirty)}${repo.dirtyPaths.length > 0 ? ` (${repo.dirtyPaths.join(", ")})` : ""}`,
+  );
   console.log("[bench-ts] correctness checks ...");
   const checks = runCorrectnessChecks(settings.sizes);
   for (const line of checks) {
@@ -750,8 +740,8 @@ function runBenchmarks(options: Options, affinity: AffinityInfo): void {
       ].join(","),
     );
     console.log(
-      `  [${String(index + 1).padStart(3)}/${cases.length}] ${benchCase.label.padEnd(44)} ${String(size ?? "-").padStart(5)} B  ` +
-        `median ${q.median.toFixed(1).padStart(10)} ns  IQR [${q.q1.toFixed(1)}, ${q.q3.toFixed(1)}]`,
+      `  [${String(index + 1).padStart(3)}/${cases.length}] ${benchCase.label.padEnd(64)} ${String(size ?? "-").padStart(5)} B  ` +
+        `median ${q.median.toFixed(1).padStart(11)} ns  IQR [${q.q1.toFixed(1)}, ${q.q3.toFixed(1)}]`,
     );
   });
 
@@ -759,9 +749,6 @@ function runBenchmarks(options: Options, affinity: AffinityInfo): void {
   writeFileSync(join(outDir, "raw.csv"), rawLines.join("\n") + "\n");
   writeFileSync(join(outDir, "summary.csv"), summaryLines.join("\n") + "\n");
 
-  const offset = -started.getTimezoneOffset();
-  const commit = tryRun("git rev-parse HEAD");
-  const status = tryRun("git status --porcelain");
   const environment = {
     generatedBy: "scripts/bench-ts.ts",
     mode: settings.quick ? "quick" : "full",
@@ -774,9 +761,15 @@ function runBenchmarks(options: Options, affinity: AffinityInfo): void {
     timestamp: {
       iso: started.toISOString(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      utcOffsetMinutes: offset,
+      utcOffsetMinutes: -started.getTimezoneOffset(),
     },
-    git: { commit: commit ?? "unknown", dirty: status === null ? null : status.length > 0 },
+    git: {
+      commit: repo.commit,
+      dirty: repo.dirty,
+      dirtyPaths: repo.dirtyPaths,
+      ignoredGeneratedChanges: repo.ignoredGeneratedChanges,
+      checkedAt: "start of run, before any output was written; generated outputs (bench/results/**, reports/**, dist-bench/, ...) ignored",
+    },
     settings: {
       sizes: settings.sizes,
       samples: settings.samples,
@@ -801,35 +794,41 @@ function runBenchmarks(options: Options, affinity: AffinityInfo): void {
  */
 function main(): void {
   const options = parseOptions(process.argv.slice(2));
-  const isChild = process.env["ASCON_BENCH_CHILD"] === "1";
+  const isChild = process.env[CHILD_ENV] === "1";
+  const configured = options.cpu === undefined ? readBenchCpu(REPO_ROOT) : null;
+  const cpu = options.cpu === undefined ? configured!.cpu : options.cpu;
+  const cpuSource = options.cpu === undefined ? configured!.source : options.cpu === null ? "--no-pin" : "--cpu argument";
 
-  if (options.cpu !== null && !isChild) {
-    process.exitCode = relaunchPinned(options.cpu);
+  if (cpu !== null && !isChild) {
+    const script = fileURLToPath(import.meta.url);
+    console.log(`[bench-ts] relaunching pinned to logical CPU ${cpu} (from ${cpuSource})`);
+    // Pass the resolved CPU explicitly so the child does not re-resolve it.
+    const args = [script, ...process.argv.slice(2).filter((a) => a === "--quick"), "--cpu", String(cpu)];
+    process.exitCode = runNodePinned(cpu, args, { ASCON_BENCH_CPU_SOURCE: cpuSource });
     return;
   }
 
-  const requestedMaskHex = options.cpu === null ? null : (1n << BigInt(options.cpu)).toString(16).toUpperCase();
+  // Git state FIRST, before this run writes anything.
+  const repo = readRepoState(REPO_ROOT);
+  const requestedMaskHex = cpu === null ? null : cpuMaskHex(cpu);
   const verifiedMaskHex = readOwnAffinityMaskHex();
   const affinity: AffinityInfo = {
-    requestedCpu: options.cpu,
+    requestedCpu: cpu,
+    cpuSource: process.env["ASCON_BENCH_CPU_SOURCE"] ?? cpuSource,
     requestedMaskHex,
-    method: options.cpu === null ? "not pinned (--no-pin)" : (process.env["ASCON_BENCH_METHOD"] ?? "unknown"),
+    method: cpu === null ? "not pinned (--no-pin)" : (process.env[METHOD_ENV] ?? "unknown"),
     verifiedMaskHex,
     pinnedAsRequested: requestedMaskHex !== null && verifiedMaskHex === requestedMaskHex,
   };
 
-  const statusFile = process.env["ASCON_BENCH_STATUS_FILE"];
   let code = 0;
   try {
-    runBenchmarks(options, affinity);
+    runBenchmarks(options, affinity, repo);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     code = 1;
   }
-  if (statusFile !== undefined) {
-    writeFileSync(statusFile, String(code));
-  }
-  process.exitCode = code;
+  reportChildStatus(code);
 }
 
 main();

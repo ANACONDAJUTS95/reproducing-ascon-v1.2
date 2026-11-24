@@ -14,8 +14,11 @@
     "report:m3": "tsx scripts/report-m3.ts",
     "bench:c": "wsl -d Ubuntu -- bash scripts/bench-c.sh",
     "bench:build": "tsc -p tsconfig.bench.json",
-    "bench:ts": "npm run bench:build && node dist-bench/scripts/bench-ts.js --cpu 2",
-    "report:m4": "tsx scripts/report-m4.ts"
+    "bench:ts": "npm run bench:build && node dist-bench/scripts/bench-ts.js",
+    "report:m4": "tsx scripts/report-m4.ts",
+    "perf:diagnose": "npm run bench:build && node dist-bench/scripts/perf-diagnose.js",
+    "bench:probe": "npm run bench:build && node dist-bench/scripts/core-probe.js",
+    "bench:final": "tsx scripts/bench-final.ts"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"

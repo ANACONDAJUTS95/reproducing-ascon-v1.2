@@ -1,0 +1,8 @@
+{
+  "cpu": 2,
+  "reason": "Logical CPU 2: on Windows it is in the fast group (tuned p^12 median 121.9 ns; fast group 121.9-123.9 ns on CPUs 0, 1, 2, 3, 4, 5, 6, 7, slow group 182.9-190.0 ns on CPUs 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, gap x1.48). In WSL all 24 logical CPUs run at 5.00-5.09 GHz with no clear split (gap x1.012), i.e. every WSL CPU behaved like a fast core; CPU 2 measured 5.00 GHz. CPU 2 kept for comparability with the Milestone 4 runs.",
+  "coreGhz": 5.002,
+  "coreGhzSource": "bench/results/probe/wsl.csv (median effective GHz of logical CPU 2 in WSL)",
+  "probedAt": "2026-11-24T04:18:21.800Z",
+  "evidence": "bench/results/probe/summary.json, windows.csv, wsl.csv, freq-objdump.txt"
+}
