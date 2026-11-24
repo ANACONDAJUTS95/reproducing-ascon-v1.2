@@ -16,19 +16,23 @@
   },
   "affinity": {
     "requestedCpu": 2,
+    "cpuSource": "bench/config.json",
     "requestedMaskHex": "4",
     "method": "cmd.exe start /affinity 4",
     "verifiedMaskHex": "4",
     "pinnedAsRequested": true
   },
   "timestamp": {
-    "iso": "2026-11-23T17:05:33.152Z",
+    "iso": "2026-11-24T04:41:25.685Z",
     "timezone": "Asia/Manila",
     "utcOffsetMinutes": 480
   },
   "git": {
-    "commit": "4e1064988d6e1f8504595e54dba6b5b78a23d1e9",
-    "dirty": true
+    "commit": "5f0402bab119b253b27a5b5a9ce0357a3971a636",
+    "dirty": false,
+    "dirtyPaths": [],
+    "ignoredGeneratedChanges": 0,
+    "checkedAt": "start of run, before any output was written; generated outputs (bench/results/**, reports/**, dist-bench/, ...) ignored"
   },
   "settings": {
     "sizes": [
@@ -55,20 +59,20 @@
     "source": "bench/results/c/environment.txt (dmesg: tsc: Detected 1996.197 MHz processor)"
   },
   "correctnessChecks": [
-    "p^12 (Uint32 and BigInt): Milestone 1 self-test",
-    "Ascon-128 encrypt + decrypt: KAT Count = 1057",
-    "Ascon-128 encrypt + decrypt: KAT Count = 1089",
-    "Ascon-128a encrypt + decrypt: KAT Count = 1057",
-    "Ascon-128a encrypt + decrypt: KAT Count = 1089",
-    "Ascon-AEAD128 encrypt + decrypt: KAT Count = 1057",
-    "Ascon-AEAD128 encrypt + decrypt: KAT Count = 1089",
-    "Ascon-Hash (v1.2): KAT Count = 1",
-    "Ascon-Hash (v1.2): KAT Count = 1025",
-    "Ascon-Hash256 (SP 800-232): KAT Count = 1",
-    "Ascon-Hash256 (SP 800-232): KAT Count = 1025",
-    "Ascon AEAD round trips on the benchmark inputs (10 sizes, 3 variants)",
+    "p^12 (BigInt, Uint32 readable, tuned): Milestone 1 self-test",
+    "Ascon-128 encrypt + decrypt, readable and tuned: KAT Count = 1057",
+    "Ascon-128 encrypt + decrypt, readable and tuned: KAT Count = 1089",
+    "Ascon-128a encrypt + decrypt, readable and tuned: KAT Count = 1057",
+    "Ascon-128a encrypt + decrypt, readable and tuned: KAT Count = 1089",
+    "Ascon-AEAD128 encrypt + decrypt, readable and tuned: KAT Count = 1057",
+    "Ascon-AEAD128 encrypt + decrypt, readable and tuned: KAT Count = 1089",
+    "Ascon-Hash, readable and tuned: KAT Count = 1",
+    "Ascon-Hash, readable and tuned: KAT Count = 1025",
+    "Ascon-Hash256, readable and tuned: KAT Count = 1",
+    "Ascon-Hash256, readable and tuned: KAT Count = 1025",
+    "Ascon AEAD round trips on the benchmark inputs (10 sizes, 3 variants, readable and tuned)",
     "aes-128-gcm and chacha20-poly1305 round trips (10 sizes)",
     "sha256('abc') known answer"
   ],
-  "sink": 116
+  "sink": 127
 }

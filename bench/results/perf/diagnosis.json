@@ -1,6 +1,6 @@
 {
   "generatedBy": "scripts/perf-diagnose.ts",
-  "timestamp": "2026-11-24T04:28:05.428Z",
+  "timestamp": "2026-11-24T04:55:59.611Z",
   "node": "v24.16.0",
   "v8": "13.6.233.17-node.49",
   "cpuModel": "AMD Ryzen AI 9 HX 370 w/ Radeon 890M",
@@ -10,30 +10,10 @@
     "verifiedMaskHex": "4"
   },
   "git": {
-    "commit": "1d462c19f7904029c686c190f63e50481ca13739",
-    "dirty": true,
-    "dirtyPaths": [
-      "README.md",
-      "bench/config.json",
-      "package.json",
-      "scripts/bench-c.sh",
-      "scripts/bench-final.ts",
-      "scripts/bench-ts.ts",
-      "scripts/core-probe.ts",
-      "scripts/lib/affinity.ts",
-      "scripts/lib/bench-config.ts",
-      "scripts/lib/cluster.ts",
-      "scripts/lib/git-status.ts",
-      "scripts/perf-diagnose.ts",
-      "scripts/probe/freq-probe.sh",
-      "scripts/probe/freq.c",
-      "scripts/report-m4.ts",
-      "src/permutation.tuned.ts",
-      "test/bench-lib.test.ts",
-      "test/permutation.tuned.test.ts",
-      "tsconfig.bench.json"
-    ],
-    "ignoredGeneratedChanges": 7
+    "commit": "5f0402bab119b253b27a5b5a9ce0357a3971a636",
+    "dirty": false,
+    "dirtyPaths": [],
+    "ignoredGeneratedChanges": 35
   },
   "permutationCallsPerEncrypt": {
     "p^12": 2,
@@ -42,85 +22,85 @@
   },
   "results": {
     "p12-readable": {
-      "medianNs": 3326.287841796875,
-      "bytesPerCall": 20.984,
-      "scavengesPer1000Calls": 8.15,
+      "medianNs": 3312.1856689453125,
+      "bytesPerCall": 20.6632,
+      "scavengesPer1000Calls": 7.4,
       "deopts": 0,
       "deoptDetails": [],
       "profile": {
         "topFunctions": [
           {
             "name": "linearLayer (permutation.js)",
-            "percent": 75.83424209378408
+            "percent": 76.86342093925032
           },
           {
             "name": "constantsForRounds (constants.js)",
-            "percent": 11.755725190839694
+            "percent": 11.374407582938389
           },
           {
             "name": "(garbage collector)",
-            "percent": 6.4776444929116686
+            "percent": 5.579491598448945
           },
           {
             "name": "applyRound (permutation.js)",
-            "percent": 2.420937840785169
+            "percent": 2.7358897027143474
           },
           {
             "name": "permuteWithConstants (permutation.js)",
-            "percent": 2.3336968375136316
+            "percent": 2.2404136148211977
           },
           {
             "name": "(program)",
-            "percent": 0.5452562704471101
+            "percent": 0.45239121068504956
           },
           {
             "name": "timeBatch (perf-diagnose.js)",
-            "percent": 0.21810250817884405
+            "percent": 0.3662214562688496
           },
           {
             "name": "permute (permutation.js)",
-            "percent": 0.15267175572519084
+            "percent": 0.15079707022834984
           },
           {
             "name": "rotr64 (permutation.js)",
-            "percent": 0.10905125408942203
+            "percent": 0.08616975441619991
+          },
+          {
+            "name": "Uint8Array.from.length (perf-diagnose.js)",
+            "percent": 0.06462731581214994
           },
           {
             "name": "runFor (perf-diagnose.js)",
-            "percent": 0.06543075245365322
+            "percent": 0.06462731581214994
           },
           {
             "name": "(idle)",
-            "percent": 0.04362050163576881
-          },
-          {
-            "name": "substitutionLayerHalf (permutation.js)",
-            "percent": 0.021810250817884406
+            "percent": 0.021542438604049977
           }
         ],
         "categories": [
           {
             "name": "permutation",
-            "percent": 92.62813522355508
+            "percent": 93.4510986643688
           },
           {
             "name": "garbage collector",
-            "percent": 6.4776444929116686
-          },
-          {
-            "name": "V8/runtime (program, idle)",
-            "percent": 0.5888767720828789
+            "percent": 5.579491598448945
           },
           {
             "name": "benchmark harness",
-            "percent": 0.3053435114503817
+            "percent": 0.4954760878931495
+          },
+          {
+            "name": "V8/runtime (program, idle)",
+            "percent": 0.47393364928909953
           }
         ],
-        "samples": 4585
+        "samples": 4642
       }
     },
     "p12-tuned": {
-      "medianNs": 124.50695037841797,
+      "medianNs": 124.00312423706055,
       "bytesPerCall": 0.1692,
       "scavengesPer1000Calls": 0,
       "deopts": 0,
@@ -135,358 +115,358 @@
         "topFunctions": [
           {
             "name": "permuteTuned (permutation.tuned.js)",
-            "percent": 98.56864020819779
+            "percent": 98.5501066098081
           },
           {
             "name": "runFor (perf-diagnose.js)",
-            "percent": 1.1711125569290826
+            "percent": 1.1727078891257996
           },
           {
             "name": "timeBatch (perf-diagnose.js)",
-            "percent": 0.13012361743656473
-          },
-          {
-            "name": "hrtimeBigInt",
-            "percent": 0.04337453914552158
+            "percent": 0.14925373134328357
           },
           {
             "name": "(program)",
-            "percent": 0.02168726957276079
+            "percent": 0.021321961620469083
           },
           {
             "name": "Uint8Array.from.length (perf-diagnose.js)",
-            "percent": 0.02168726957276079
+            "percent": 0.021321961620469083
           },
           {
             "name": "(garbage collector)",
-            "percent": 0.02168726957276079
+            "percent": 0.021321961620469083
+          },
+          {
+            "name": "hrtimeBigInt",
+            "percent": 0.021321961620469083
+          },
+          {
+            "name": "getNamespace",
+            "percent": 0.021321961620469083
           },
           {
             "name": "(idle)",
-            "percent": 0.02168726957276079
+            "percent": 0.021321961620469083
           }
         ],
         "categories": [
           {
             "name": "permutation",
-            "percent": 98.56864020819779
+            "percent": 98.5501066098081
           },
           {
             "name": "benchmark harness",
-            "percent": 1.322923443938408
+            "percent": 1.3432835820895523
           },
           {
             "name": "V8/runtime (program, idle)",
-            "percent": 0.04337453914552158
+            "percent": 0.042643923240938165
           },
           {
             "name": "other (V8 builtins, Node internals)",
-            "percent": 0.04337453914552158
+            "percent": 0.042643923240938165
           },
           {
             "name": "garbage collector",
-            "percent": 0.02168726957276079
+            "percent": 0.021321961620469083
           }
         ],
-        "samples": 4611
+        "samples": 4690
       }
     },
     "enc1536-readable": {
-      "medianNs": 203644.140625,
-      "bytesPerCall": 3711.52,
-      "scavengesPer1000Calls": 596,
+      "medianNs": 203241.015625,
+      "bytesPerCall": 3709.08,
+      "scavengesPer1000Calls": 546.5,
       "deopts": 0,
       "deoptDetails": [],
       "profile": {
         "topFunctions": [
           {
             "name": "linearLayer (permutation.js)",
-            "percent": 69.30150655449032
+            "percent": 68.14261069580219
           },
           {
             "name": "constantsForRounds (constants.js)",
-            "percent": 13.167677558207787
+            "percent": 12.84262986390646
           },
           {
             "name": "(garbage collector)",
-            "percent": 7.630600665231853
-          },
-          {
-            "name": "applyRound (permutation.js)",
-            "percent": 2.289180199569556
-          },
-          {
-            "name": "permuteWithConstants (permutation.js)",
-            "percent": 2.132655057718646
-          },
-          {
-            "name": "encryptWithPermutation (aead.js)",
-            "percent": 2.1130894149872823
-          },
-          {
-            "name": "xorBlockIntoRate (version-helpers.js)",
-            "percent": 1.643513989434553
-          },
-          {
-            "name": "(program)",
-            "percent": 0.6261005674036392
-          },
-          {
-            "name": "finalize (aead.js)",
-            "percent": 0.215222070045001
-          },
-          {
-            "name": "initialize (aead.js)",
-            "percent": 0.215222070045001
+            "percent": 7.0538623730113095
           },
           {
             "name": "permute (permutation.js)",
-            "percent": 0.13695949911954608
+            "percent": 2.5301897642323175
           },
           {
-            "name": "pad (version-helpers.js)",
-            "percent": 0.11739385638818235
-          }
-        ],
-        "categories": [
-          {
-            "name": "permutation",
-            "percent": 87.14537272549403
-          },
-          {
-            "name": "garbage collector",
-            "percent": 7.630600665231853
-          },
-          {
-            "name": "mode layer",
-            "percent": 4.402269614556838
-          },
-          {
-            "name": "V8/runtime (program, idle)",
-            "percent": 0.6652318528663667
-          },
-          {
-            "name": "benchmark harness",
-            "percent": 0.11739385638818235
-          },
-          {
-            "name": "other (V8 builtins, Node internals)",
-            "percent": 0.03913128546272745
-          }
-        ],
-        "samples": 5111
-      }
-    },
-    "enc1536-tuned": {
-      "medianNs": 15464.56298828125,
-      "bytesPerCall": 2924.12,
-      "scavengesPer1000Calls": 14.5,
-      "deopts": 0,
-      "deoptDetails": [],
-      "profile": {
-        "topFunctions": [
-          {
-            "name": "permuteTuned (permutation.tuned.js)",
-            "percent": 56.416938110749186
-          },
-          {
-            "name": "xorBlockIntoRate (version-helpers.js)",
-            "percent": 20.608034744842563
+            "name": "applyRound (permutation.js)",
+            "percent": 2.51102165995783
           },
           {
             "name": "encryptWithPermutation (aead.js)",
-            "percent": 11.444082519001086
+            "percent": 2.261836304389496
           },
           {
-            "name": "(garbage collector)",
-            "percent": 6.644951140065147
+            "name": "xorBlockIntoRate (version-helpers.js)",
+            "percent": 1.9934828445466743
           },
           {
-            "name": "pad (version-helpers.js)",
-            "percent": 1.9543973941368078
-          },
-          {
-            "name": "isSupportedAeadVariant (variants.js)",
-            "percent": 0.4777415852334419
+            "name": "substitutionLayerHalf (permutation.js)",
+            "percent": 0.9009009009009009
           },
           {
             "name": "(program)",
-            "percent": 0.4560260586319218
+            "percent": 0.5942112325091049
           },
           {
-            "name": "initialize (aead.js)",
-            "percent": 0.3257328990228013
-          },
-          {
-            "name": "RegExp: ^[0-9a-fA-F]{16}$",
-            "percent": 0.3257328990228013
-          },
-          {
-            "name": "parseWordHex (hex.js)",
-            "percent": 0.3257328990228013
+            "name": "permuteWithConstants (permutation.js)",
+            "percent": 0.26835345984282155
           },
           {
             "name": "finalize (aead.js)",
-            "percent": 0.26058631921824105
+            "percent": 0.26835345984282155
           },
           {
-            "name": "load64 (version-helpers.js)",
-            "percent": 0.1737242128121607
+            "name": "initialize (aead.js)",
+            "percent": 0.15334483419589803
           }
         ],
         "categories": [
           {
             "name": "permutation",
-            "percent": 56.416938110749186
-          },
-          {
-            "name": "mode layer",
-            "percent": 35.91748099891422
+            "percent": 87.29154686601495
           },
           {
             "name": "garbage collector",
-            "percent": 6.644951140065147
+            "percent": 7.0538623730113095
+          },
+          {
+            "name": "mode layer",
+            "percent": 4.945370902817712
           },
           {
             "name": "V8/runtime (program, idle)",
-            "percent": 0.499457111834962
-          },
-          {
-            "name": "other (V8 builtins, Node internals)",
-            "percent": 0.3257328990228013
+            "percent": 0.6517155453325666
           },
           {
             "name": "benchmark harness",
-            "percent": 0.19543973941368079
+            "percent": 0.05750431282346176
           }
         ],
-        "samples": 4605
+        "samples": 5217
       }
     },
-    "enc1536-noperm": {
-      "medianNs": 6871.91162109375,
-      "bytesPerCall": 2923.8,
+    "enc1536-tuned": {
+      "medianNs": 15101.81884765625,
+      "bytesPerCall": 2924.12,
       "scavengesPer1000Calls": 21.5,
       "deopts": 0,
       "deoptDetails": [],
       "profile": {
         "topFunctions": [
           {
+            "name": "permuteTuned (permutation.tuned.js)",
+            "percent": 57.2894399315947
+          },
+          {
             "name": "xorBlockIntoRate (version-helpers.js)",
-            "percent": 51.488806781134535
+            "percent": 20.906370243693885
           },
           {
             "name": "encryptWithPermutation (aead.js)",
-            "percent": 22.951532275592264
+            "percent": 10.816588285592134
           },
           {
             "name": "(garbage collector)",
-            "percent": 16.235600956313846
+            "percent": 6.006840530141086
           },
           {
             "name": "pad (version-helpers.js)",
-            "percent": 3.760052162573354
+            "percent": 2.0094057289439933
           },
           {
             "name": "isSupportedAeadVariant (variants.js)",
-            "percent": 1.1736579004564225
+            "percent": 0.5771697306541257
           },
           {
             "name": "(program)",
-            "percent": 0.9997826559443599
-          },
-          {
-            "name": "parseWordHex (hex.js)",
-            "percent": 0.7607041947402738
-          },
-          {
-            "name": "initialize (aead.js)",
-            "percent": 0.6955009780482504
+            "percent": 0.47028644719965795
           },
           {
             "name": "RegExp: ^[0-9a-fA-F]{16}$",
-            "percent": 0.5650945446642034
+            "percent": 0.3420265070542967
           },
           {
-            "name": "validateCommonInputs (aead.js)",
-            "percent": 0.30428167789610955
+            "name": "parseWordHex (hex.js)",
+            "percent": 0.32064985036340315
+          },
+          {
+            "name": "initialize (aead.js)",
+            "percent": 0.32064985036340315
           },
           {
             "name": "finalize (aead.js)",
-            "percent": 0.21734405564007825
+            "percent": 0.17101325352714836
           },
           {
-            "name": "(anonymous) (perf-diagnose.js)",
-            "percent": 0.1738752445120626
+            "name": "assertHexWord (hex.js)",
+            "percent": 0.1496365968362548
+          }
+        ],
+        "categories": [
+          {
+            "name": "permutation",
+            "percent": 57.2894399315947
+          },
+          {
+            "name": "mode layer",
+            "percent": 35.63488670371954
+          },
+          {
+            "name": "garbage collector",
+            "percent": 6.006840530141086
+          },
+          {
+            "name": "V8/runtime (program, idle)",
+            "percent": 0.5130397605814451
+          },
+          {
+            "name": "other (V8 builtins, Node internals)",
+            "percent": 0.3420265070542967
+          },
+          {
+            "name": "benchmark harness",
+            "percent": 0.21376656690893545
+          }
+        ],
+        "samples": 4678
+      }
+    },
+    "enc1536-noperm": {
+      "medianNs": 6679.52880859375,
+      "bytesPerCall": 2924.12,
+      "scavengesPer1000Calls": 49.5,
+      "deopts": 0,
+      "deoptDetails": [],
+      "profile": {
+        "topFunctions": [
+          {
+            "name": "xorBlockIntoRate (version-helpers.js)",
+            "percent": 49.04649667880866
+          },
+          {
+            "name": "encryptWithPermutation (aead.js)",
+            "percent": 24.105421041354187
+          },
+          {
+            "name": "(garbage collector)",
+            "percent": 16.541675594600385
+          },
+          {
+            "name": "pad (version-helpers.js)",
+            "percent": 4.842511249196486
+          },
+          {
+            "name": "isSupportedAeadVariant (variants.js)",
+            "percent": 1.2427683736875939
+          },
+          {
+            "name": "(program)",
+            "percent": 0.8356545961002786
+          },
+          {
+            "name": "parseWordHex (hex.js)",
+            "percent": 0.642811227769445
+          },
+          {
+            "name": "initialize (aead.js)",
+            "percent": 0.6213841868437969
+          },
+          {
+            "name": "RegExp: ^[0-9a-fA-F]{16}$",
+            "percent": 0.514248982215556
+          },
+          {
+            "name": "assertHexWord (hex.js)",
+            "percent": 0.3214056138847225
+          },
+          {
+            "name": "finalize (aead.js)",
+            "percent": 0.23569745018212984
+          },
+          {
+            "name": "loadKeyWords (aead.js)",
+            "percent": 0.2142704092564817
           }
         ],
         "categories": [
           {
             "name": "mode layer",
-            "percent": 81.78656813736144
+            "percent": 81.82986929505036
           },
           {
             "name": "garbage collector",
-            "percent": 16.235600956313846
+            "percent": 16.541675594600385
           },
           {
             "name": "V8/runtime (program, idle)",
-            "percent": 1.0649858726363834
+            "percent": 0.899935718877223
           },
           {
             "name": "other (V8 builtins, Node internals)",
-            "percent": 0.6085633557922191
+            "percent": 0.5356760231412042
           },
           {
             "name": "benchmark harness",
-            "percent": 0.30428167789610955
+            "percent": 0.19284336833083351
           }
         ],
-        "samples": 4601
+        "samples": 4667
       }
     }
   },
   "destructuringProbe": {
-    "frozenNs": 811.4540100097656,
-    "plainNs": 98.8882064819336
+    "frozenNs": 788.9442443847656,
+    "plainNs": 98.34098815917969
   },
   "modeShareBySize": [
     {
       "size": 0,
-      "tunedNs": 1033.3892822265625,
-      "modeOnlyNs": 721.0548400878906,
-      "modeSharePercent": 69.7757227106411
+      "tunedNs": 1007.53173828125,
+      "modeOnlyNs": 719.0120697021484,
+      "modeSharePercent": 71.36371415244072
     },
     {
       "size": 16,
-      "tunedNs": 1174.1386413574219,
-      "modeOnlyNs": 780.2177429199219,
-      "modeSharePercent": 66.45022277930586
+      "tunedNs": 1138.5505676269531,
+      "modeOnlyNs": 784.3986511230469,
+      "modeSharePercent": 68.89449387899788
     },
     {
       "size": 64,
-      "tunedNs": 2033.9263916015625,
-      "modeOnlyNs": 1430.5252075195312,
-      "modeSharePercent": 70.33318479107307
+      "tunedNs": 1974.6063232421875,
+      "modeOnlyNs": 1349.7283935546875,
+      "modeSharePercent": 68.3543032181986
     },
     {
       "size": 256,
-      "tunedNs": 3586.2213134765625,
-      "modeOnlyNs": 2029.3991088867188,
-      "modeSharePercent": 56.58878612037957
+      "tunedNs": 3532.3394775390625,
+      "modeOnlyNs": 1982.6080322265625,
+      "modeSharePercent": 56.12733557556651
     },
     {
       "size": 1536,
-      "tunedNs": 14125.87890625,
-      "modeOnlyNs": 6155.072021484375,
-      "modeSharePercent": 43.57301986187253
+      "tunedNs": 13884.94873046875,
+      "modeOnlyNs": 5868.4722900390625,
+      "modeSharePercent": 42.264990702928905
     },
     {
       "size": 16384,
-      "tunedNs": 140823.4375,
-      "modeOnlyNs": 56255.078125,
-      "modeSharePercent": 39.94724111531506
+      "tunedNs": 140327.34375,
+      "modeOnlyNs": 55317.08984375,
+      "modeSharePercent": 39.42003629905522
     }
   ],
-  "sink": 188
+  "sink": 141
 }
