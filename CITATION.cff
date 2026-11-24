@@ -5,6 +5,12 @@ type: software
 authors:
   - given-names: "Anthon Chris Ellys S."
     family-names: "Sepacio"
+    affiliation: "De La Salle University"
+    email: "anthon_sepacio@dlsu.edu.ph"
+  - given-names: "Feranz C."
+    family-names: "Salonga"
+    affiliation: "De La Salle University"
+    email: "feranz_salonga@dlsu.edu.ph"
 version: "0.1.0"
 license: MIT
 repository-code: "https://github.com/ANACONDAJUTS95/reproducing-ascon-v1.2"
