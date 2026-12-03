@@ -179,6 +179,13 @@ This is research code for a reproduction study. It is **not constant-time** (Jav
 guarantee it), has not been audited, and makes no claim of resistance to timing, power or other
 side-channel attacks. Do not use it in production or to protect real secrets.
 
+## Authors
+
+- Anthon Chris Ellys S. Sepacio
+- Feranz C. Salonga
+
+De La Salle University, Manila, Philippines.
+
 ## License and citation
 
 MIT, see [`LICENSE`](LICENSE). Third-party material (the KAT files): [`THIRD_PARTY.md`](THIRD_PARTY.md).

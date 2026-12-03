@@ -4,6 +4,13 @@
   "private": true,
   "description": "Independent TypeScript reproduction of Ascon v1.2 (J. Cryptology 2021) and NIST SP 800-232 Ascon, written from the specifications.",
   "license": "MIT",
+  "author": "Anthon Chris Ellys S. Sepacio",
+  "contributors": [
+    {
+      "name": "Feranz C. Salonga",
+      "email": "feranz_salonga@dlsu.edu.ph"
+    }
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ANACONDAJUTS95/reproducing-ascon-v1.2.git"
