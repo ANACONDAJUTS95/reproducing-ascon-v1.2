@@ -3,12 +3,13 @@
 import { useEffect, useRef } from "react";
 
 const KEYS: readonly (readonly [string, string])[] = [
-  ["Right, Down, Page Down, Space", "next slide"],
-  ["Left, Up, Page Up, Shift+Space", "previous slide"],
+  ["Right, Down, Page Down, Space, Enter", "next step, then next slide"],
+  ["Left, Up, Page Up, Backspace, Shift+Space", "previous step, then previous slide"],
   ["Home / End", "first / last slide"],
   ["number, then Enter", "go to that slide"],
   ["F", "fullscreen"],
-  ["P", "presenter mode (notes, timers)"],
+  ["P", "presenter mode (notes, step, timers)"],
+  ["M", "motion on / off (background, transitions)"],
   ["T", "start / reset the timer"],
   ["L", "light / dark theme"],
   ["? or H", "this help"],

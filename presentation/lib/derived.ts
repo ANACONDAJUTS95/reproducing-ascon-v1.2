@@ -90,3 +90,8 @@ export function profilePercent(d: SiteData, fnPrefix: string): Num {
 
 /** Formats a computed ratio with two decimals. */
 export const fmt2 = (x: number): string => x.toFixed(2);
+
+/** "37.2 %" and "73.5 %" -> "37.2–73.5 %": the same two numbers written as one range. */
+export function pctRange(min: string, max: string): string {
+  return `${min.replace(/\s*%$/, "")}–${max}`;
+}

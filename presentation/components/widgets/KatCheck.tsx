@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useHoldBusy } from "@/lib/busy";
 import { site } from "@/lib/site";
 import type { KatWorkerMessage } from "@/workers/kat.worker";
 import { Button, Spinner, Verdict } from "../ui";
@@ -25,6 +26,8 @@ export function KatCheck() {
   const worker = useRef<Worker | null>(null);
   const timeout = useRef<number | undefined>(undefined);
   const subsetTotal = files.reduce((n, f) => n + f.records.length, 0);
+  // Pauses the animated background while the worker runs.
+  useHoldBusy(status === "running");
 
   const stop = () => {
     worker.current?.terminate();

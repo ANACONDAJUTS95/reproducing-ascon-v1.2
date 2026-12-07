@@ -162,11 +162,8 @@ Browser checks used headless Chrome against the static export (`npx serve out`):
 - **Offline.** Every request went to localhost. The only absolute URLs in
   `out/` are XML namespaces, framework error-message links, and the repository
   and ascon-c URLs shown as text.
-- **Contrast** (WCAG 2 formula, page / card). Every text colour is at least
-  4.5:1 in both themes:
-  - lowest dark: 5.9 (`bad` on card);
-  - lowest light: 4.7 (`paper`, `ok` and `warn` on card).
-  - The ratios are listed in `presentation/app/globals.css`.
+- **Contrast.** Superseded by the visual upgrade: see "Contrast" under
+  "Visual upgrade" below.
 
 ## Mismatches and notes
 
@@ -200,3 +197,165 @@ repository value.
 6. **Measured, not claimed.**
    - The "core cycles" on slide 8 are estimates: TSC x 5.002 / 1.996205 GHz = x2.51, from `bench/results/probe/summary.json` and `bench/config.json`.
    - The slide says so. Ratios do not need the conversion.
+
+## Visual upgrade (2026-12-07)
+
+Transitions, step-by-step reveal, an animated background and new typography.
+No number on any slide changed; they still come from the repository data files.
+
+### 0. Previous presentations
+
+- **`elliptic-curve-cryptography`** (found in `Documents/GitHub/`):
+  - framer-motion 14.10.1 with one easing curve, `[0.22, 1, 0.36, 1]`;
+  - reveal: fade-up (opacity 0, y 32, blur 6 px → visible, 0.7 s), stagger 0.09 s;
+  - `MotionConfig reducedMotion="user"`;
+  - background: three radial-gradient glows animated with transform and
+    opacity only, plus a faint grid (opacity 0.035);
+  - a math-driven SVG animation (the curve) as the hero;
+  - fonts: Space Grotesk and JetBrains Mono via `next/font/google`.
+- **`csc766m-pqc-migration`**: not found on this machine. The only match was an
+  unrelated folder, `Anthropic-Cybersecurity-Skills/skills/performing-post-quantum-cryptography-migration`.
+- **Reused here:** the same package (framer-motion), the same easing curve, the
+  same fade-up-with-blur reveal (shortened to 0.5 s for a talk), the same
+  reduced-motion handling, and the glows-plus-grid background. The
+  math-driven hero idea became the p&#185;&#178; state lanes (see below).
+  The fonts were not reused: `next/font/google` fetches at build time and the
+  brief asked for IBM Plex or Inter, self-hosted.
+
+### Libraries
+
+| Package | Version | Why | Bundle impact |
+|---|---|---|---|
+| `framer-motion` | 15.0.1 | Same package as the earlier deck. Maintained, handles interrupted animations (fast key presses re-target mid-flight), `MotionConfig` for reduced motion. | its chunk is 48.2 KB gzipped |
+| `@fontsource/ibm-plex-sans` | 5.3.1 | Self-hosted formal sans; latin subset only; weights 300, 400, 400 italic, 600, 700 | 5 WOFF2 files, 118.3 KB |
+| `@fontsource/ibm-plex-mono` | 5.3.2 | Matching mono for code and hex; weights 400, 600 | 2 WOFF2 files, 30.2 KB |
+
+Totals for `out/` before → after:
+
+- JavaScript, gzipped: 321,306 → 374,191 bytes (+52.9 KB);
+- CSS: 22,468 → 27,241 bytes raw (6,465 gzipped);
+- fonts: 0 → 148,552 bytes (7 WOFF2 files, loaded from `/_next/static/media/`);
+- Lighthouse total transfer for the page: 384 KiB.
+
+**Background choice.** The background is a `<canvas>` drawn by a small
+component (`components/deck/Background.tsx`), with the two glows as
+framer-motion elements. No separate background package was added: the
+particle and shader packages looked at would add 30-200 KB for an effect that
+says nothing about the talk. The lanes show the five 64-bit words of a real
+p&#185;&#178; run (computed with `../src`), each moving at a speed set by that
+word's rotation amounts. Strips are pre-rendered once, so a frame is five
+`drawImage` calls (0.042 ms per frame measured).
+
+### Transitions and reveal
+
+- Slide change: crossfade plus 72 px slide and scale 0.985 in the direction of
+  travel, 0.5 s, ease-out (`[0.22, 1, 0.36, 1]`). The outgoing slide is
+  `inert` at once, so input goes to the new slide immediately; a key press
+  during a transition re-targets it.
+- Step reveal: fade-up (opacity, y 24 px, blur 6 px), 0.5 s; hiding a step takes
+  0.22 s. In bullet lists, earlier bullets dim while the newest is current.
+- Hidden steps are `inert` and `aria-hidden`.
+- No flash of unstyled content: the stage stays hidden until the fonts are
+  loaded (`document.fonts.ready`, at most 1.5 s).
+- Motion off (M, or reduced motion from the OS): all durations are 0, the
+  background shows one static frame.
+
+### Keyboard map
+
+| Key | Action |
+|---|---|
+| Right, Down, Space, Enter, Page Down | next step, then next slide |
+| Left, Up, Backspace, Page Up, Shift+Space | hide the last step, then previous slide |
+| Home / End | first slide / last slide |
+| number, then Enter | go to that slide |
+| P | presenter mode ("step x / y" and the current step's note) |
+| F | fullscreen |
+| M | motion on / off (remembered) |
+| T | timer start / reset |
+| L | light / dark theme |
+| ? or H | help; Esc closes it |
+
+Keys are ignored while typing in an input, textarea, select or editable
+element. Space and Enter on a focused button press the button. Ctrl, Alt and
+Meta combinations go to the browser. The wheel and trackpad never scroll or
+navigate (only the presenter notes panel scrolls). Subtle ‹ › buttons sit
+next to the slide number. The hash is `#/slide/step`, for example `#/6/2`.
+
+### Steps per slide
+
+Defined in `presentation/content/talk.ts`; each live demo is one step.
+
+| # | Slide | Steps | Count |
+|---|---|---|---|
+| 1 | title | authors, citation | 2 |
+| 2 | why | b1, b2, b3, b4, timeline | 5 |
+| 3 | permutation | viz | 1 |
+| 4 | reproduced | paper, rq1, rq2, rq3, independence | 5 |
+| 5 | correctness | kat | 1 |
+| 6 | demo | demo | 1 |
+| 7 | theory | formula, calc, ratios | 3 |
+| 8 | table19 | r1, r2, r3, r4, cycles | 5 |
+| 9 | ts-perf | tiers, speedups, gap, live | 4 |
+| 10 | why-slow | profile, alloc, cause, mode, aes | 5 |
+| 11 | lessons | energy, hybrid, rounding, drift, crlf | 5 |
+| 12 | conclusion | limits, a1, a2, a3 | 4 |
+| 13 | thanks | contact | 1 |
+| | **total** | | **42** |
+
+### Content fixes
+
+- Targets: slide 3 is now 1:05, slide 10 is 0:40. Ace's section is 4:45; the
+  total is **9:50**.
+- Slide 10 shows the mode-layer share as one range, **37.2–73.5 %**. Both
+  values were already on the slide; only the format changed.
+- RQ1-RQ3: the slide shows a short label and a one-line summary. The full
+  wording, exactly as given from the final paper, is in `researchQuestions`
+  in `talk.ts` and in the presenter notes for steps rq1-rq3. A test checks the
+  full wording character by character. This settles the RQ part of note 5
+  above.
+
+### Contrast
+
+Text colours checked with the WCAG 2 formula on the page, on cards, and on
+the worst pixel of the animated background (page + strongest glow + grid
+line + glyph):
+
+- dark: lowest is `bad` at 6.8 / 5.9 / 5.0; all others 6.5 or more;
+- light: lowest is `bad` at 6.5 / 6.1 / 5.2; all others 5.7 or more;
+- button text on the accent colour: 11.6 (dark), 7.6 (light).
+
+To keep this margin, the light theme's accent, paper, measured, ok and warn
+colours moved to the darker Tailwind 800 shades. The background strengths
+(glow 7 % / 6 %, grid 0.025, glyph 0.045 / 0.035) were chosen by the same
+calculation. The full table is in `presentation/app/globals.css`.
+
+### Test results
+
+- `presentation/`: typecheck clean; `npm test` **59 passed** (4 files: the
+  15 existing tests plus 44 new navigation and step tests); `npm run build`
+  with **0 warnings**.
+- New tests cover next/prev through every step and back, rapid presses,
+  Home/End, clamping, hash parsing and formatting, keys while typing, Space
+  and Enter on buttons, modifier keys, the wheel, the new targets, unique
+  step ids, that each slide renders exactly the steps listed in `talk.ts`,
+  the slide 10 range and the exact RQ wording.
+- Headless Chrome on the static export, at 1280x720, 1366x768 and 1920x1080,
+  every slide and every step (165 positions): no overflow, no truncated
+  text, no scrollbar, page never scrolled, active slide fully shown after
+  the transition, no other slide visible, **0 requests to anything but
+  localhost**, 0 console errors.
+- Interaction: 12 rapid Right presses land on 4/1; 5 Left presses on 2/4;
+  Backspace, End and Home as expected; 10 wheel events change nothing;
+  reload restores `#/6/1`; typing in the slide 6 input does not navigate.
+- Background: paused while the slide 9 benchmark runs (frame counter frozen)
+  and during the slide 5 KAT check, running again after; M switches to a
+  static frame and back; reduced motion starts with motion off and instant
+  transitions.
+- Frame time (headless, 1920x1080, motion on): 300 frames, average
+  **16.67 ms**, p95 16.70 ms (60 fps); background drawing 0.042 ms per frame;
+  no long tasks during step changes.
+- Lighthouse 12.8.2 (desktop, headless): Performance **100**, Accessibility
+  **100**, Best Practices **100**; FCP 0.5 s, LCP 0.7 s, TBT 0 ms, CLS 0.
+- Root project unchanged: typecheck clean, `npm test` **8,907 passed**,
+  `npm run kat:verify` all KAT files verified (`reports/kat-verification.md`
+  restored afterwards).

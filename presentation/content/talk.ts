@@ -6,12 +6,17 @@
  * - To swap the presenter split: change `presenter` (badge) and `section`
  *   (whose timer the slide counts towards) in SLIDES below.
  * - To rename a presenter: change PRESENTERS.
+ * - Build steps: `steps` lists what appears on each press of the right arrow,
+ *   in order. Reorder the entries to change the reveal order. Each id matches
+ *   a <Step id="..."> in the slide component; ids not listed here are shown
+ *   from the start. A step may carry a `note` for presenter mode.
+ * - `calm: true` slows the animated background on data-heavy slides.
  * - Numbers in notes are read from data (site-data.json); do not type
  *   measured numbers here.
  */
 
 import type { SiteData } from "@/lib/data-types";
-import { aesEnds, fmt2, gapToC, modeShareRange, profilePercent, ratioRow, workloads } from "@/lib/derived";
+import { aesEnds, fmt2, gapToC, modeShareRange, pctRange, profilePercent, ratioRow, workloads } from "@/lib/derived";
 
 export const PRESENTERS = {
   ace: { short: "Ace", full: "Anthon Chris Ellys S. Sepacio" },
@@ -40,21 +45,45 @@ export const FROM_PAPER = {
     { when: "Feb 2023", what: "NIST Lightweight Cryptography: Ascon selected for standardization" },
     { when: "13 Aug 2025", what: "NIST SP 800-232 published: Ascon-AEAD128, Ascon-Hash256, XOFs" },
   ],
+  /**
+   * Research questions: `full` is the exact wording of the final paper (shown
+   * in the speaker notes); `label` and `summary` are what the slide shows.
+   */
   researchQuestions: [
     {
       id: "RQ1",
-      question: "Can an independent TypeScript implementation, written only from the specification, reproduce Ascon v1.2 exactly?",
+      label: "Functional Correctness",
+      summary: "Does an independent TypeScript implementation reproduce the official KATs, then support NIST SP 800-232?",
+      full:
+        "Can an independent TypeScript implementation developed from the published specification reproduce the official known-answer test (KAT) results for Ascon-128, Ascon-128a, and Ascon-Hash, and subsequently support Ascon-AEAD128 and Ascon-Hash256 under NIST SP 800-232 through documented implementation adjustments?",
     },
     {
       id: "RQ2",
-      question: "Do the paper's Table 19 performance claims hold on current hardware, compared as clock-independent ratios?",
+      label: "Performance Reproducibility",
+      summary: "Do the relative costs in Table 19 hold on a modern x86-64 machine with the designers' C code?",
+      full:
+        "Can the selected software performance trends reported in Table 19 of the original study be reproduced on a modern x86-64 computing platform using the original designers' C implementation, particularly the relative computational costs of Ascon-128, Ascon-128a, and Ascon-Hash?",
     },
     {
       id: "RQ3",
-      question: "How fast can Ascon be in TypeScript, and where does the time go?",
+      label: "Implementation and Performance Extension",
+      summary: "How does TypeScript compare with optimized C and Node's native ciphers, and how much does profiling-guided tuning close the gap?",
+      full:
+        "How does the computational performance of an independent TypeScript implementation compare with the optimized C implementation and the native AES-128-GCM and ChaCha20-Poly1305 implementations available through Node.js, and to what extent can profiling-guided optimization reduce the observed performance gap?",
     },
   ],
 } as const;
+
+/** One build step: revealed by one press of the right arrow. */
+export interface StepMeta {
+  readonly id: string;
+  /** Optional speaker note for this step (presenter mode). */
+  readonly note?: string | ((d: SiteData) => string);
+}
+
+const step = (id: string, note?: StepMeta["note"]): StepMeta => (note === undefined ? { id } : { id, note });
+
+const rq = (i: number): string => FROM_PAPER.researchQuestions[i]?.full ?? "";
 
 export interface SlideMeta {
   /** Stable id (used in code); the URL uses the slide number (#/5). */
@@ -68,6 +97,10 @@ export interface SlideMeta {
   readonly target: number;
   /** Speaker notes: short fact bullets, not a script. */
   readonly notes: (d: SiteData) => readonly string[];
+  /** Build steps in reveal order (see the header comment). */
+  readonly steps: readonly StepMeta[];
+  /** Calmer animated background (data-heavy slide). */
+  readonly calm?: boolean;
 }
 
 const ratio = ratioRow;
@@ -81,6 +114,7 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "both",
     section: "ace",
     target: 15,
+    steps: [step("authors", "Introduce both names"), step("citation", "The paper we reproduce")],
     notes: () => [
       "Ace: both names, CSC766M Track 3, reproduction study",
       "Feranz: hello; second half (performance)",
@@ -93,6 +127,13 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "ace",
     section: "ace",
     target: 45,
+    steps: [
+      step("b1"),
+      step("b2", "One permutation, 5 words x 64 bits"),
+      step("b3"),
+      step("b4"),
+      step("timeline", "CAESAR -> NIST pick -> SP 800-232"),
+    ],
     notes: (d) => [
       "AEAD + hash from ONE 320-bit permutation (5 x 64-bit words)",
       "Built for constrained devices: small state, no tables, bitsliced",
@@ -105,7 +146,8 @@ export const SLIDES: readonly SlideMeta[] = [
     title: "How Ascon works",
     presenter: "ace",
     section: "ace",
-    target: 75,
+    target: 65,
+    steps: [step("viz", "Demo: Step x3, then 12 rounds")],
     notes: (d) => [
       "Press STEP 3x: constant -> S-box -> linear layer (yellow = bits that changed)",
       "Constant: one byte into x2. S-box: 64 columns of 5 bits. Linear: each word XOR 2 rotations",
@@ -120,9 +162,17 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "ace",
     section: "ace",
     target: 40,
+    steps: [
+      step("paper", "Target paper: Dobraunig et al., J. Cryptology 2021"),
+      step("rq1", `RQ1 (full): ${rq(0)}`),
+      step("rq2", `RQ2 (full): ${rq(1)}`),
+      step("rq3", `RQ3 (full): ${rq(2)}`),
+      step("independence", "Spec only; ascon-c just for KATs and the C baseline"),
+    ],
     notes: (d) => [
       `${d.citation.paper.journal} ${d.citation.paper.volume}(${d.citation.paper.issue}), ${d.citation.paper.year}`,
-      "RQ1 correctness, RQ2 Table 19 claims, RQ3 TypeScript speed",
+      "RQ1 functional correctness, RQ2 performance reproducibility, RQ3 implementation and performance extension",
+      "Full RQ wording: shown with each RQ step below",
       "Written from the spec only; ascon-c used only for KAT files + C baseline",
     ],
   },
@@ -132,6 +182,7 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "ace",
     section: "ace",
     target: 60,
+    steps: [step("kat", "Press RUN in your browser; SKIP if it hangs")],
     notes: (d) => [
       `Press RUN: ${d.katSubset.files.length * d.katSubset.perFile} official records, real ../src code, in this browser`,
       `Full repo run: ${d.kat.total.passed.text}/${d.kat.total.records.text}, ${d.kat.total.failed.text} failed`,
@@ -146,6 +197,7 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "ace",
     section: "ace",
     target: 60,
+    steps: [step("demo", "Type a message; then Flip one bit; then Cross-version")],
     notes: () => [
       "Type a short message; same key, nonce, AD in both columns",
       "Same rate + rounds, different output: byte order, IV, padding",
@@ -160,6 +212,11 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "feranz",
     section: "feranz",
     target: 50,
+    steps: [
+      step("formula", "W = b / (r/8): rounds per message byte"),
+      step("calc", "Click each variant"),
+      step("ratios", "Predicted ratios to test on the next slide"),
+    ],
     notes: () => {
       const w = workloads();
       return [
@@ -176,6 +233,14 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "feranz",
     section: "feranz",
     target: 60,
+    calm: true,
+    steps: [
+      step("r1", "128 / 128a, long messages"),
+      step("r2", "Hash / 128: printed 1-decimal values vs raw cycles"),
+      step("r3", "Ascon-128: 1 B vs long"),
+      step("r4", "Ascon-128a: 1 B vs long"),
+      step("cycles", "Absolute cycles are estimates; ratios need no conversion"),
+    ],
     notes: (d) => {
       const ii = ratio(d, "(ii)");
       const i128 = ratio(d, "(i) Ascon-128:");
@@ -196,6 +261,13 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "feranz",
     section: "feranz",
     target: 60,
+    calm: true,
+    steps: [
+      step("tiers", "BigInt -> readable -> tuned"),
+      step("speedups"),
+      step("gap", "Gap to C on long messages"),
+      step("live", "Press RUN: the background pauses while it measures"),
+    ],
     notes: (d) => {
       const g = gapToC(d);
       return [
@@ -211,14 +283,22 @@ export const SLIDES: readonly SlideMeta[] = [
     title: "Why it was slow",
     presenter: "feranz",
     section: "feranz",
-    target: 50,
+    target: 40,
+    calm: true,
+    steps: [
+      step("profile", "linearLayer dominates the readable profile"),
+      step("alloc", "Allocation was NOT the cause"),
+      step("cause", "Frozen-array destructuring"),
+      step("mode", "After tuning, the mode layer dominates"),
+      step("aes", "AES-GCM: API overhead, not an algorithm win"),
+    ],
     notes: (d) => {
       const m = modeShareRange(d);
       const a = aesEnds(d);
       return [
         `Surprise: allocation was NOT it (${d.perf.bytesPerCallReadable.text} B/call, GC ${profilePercent(d, "(garbage").text} %)`,
         `linearLayer ${profilePercent(d, "linearLayer").text} %: destructuring frozen arrays, ${d.perf.frozenRatio.text} slower`,
-        `After tuning, mode layer = ${m.min.text} to ${m.max.text} of encrypt time`,
+        `After tuning, mode layer = ${pctRange(m.min.text, m.max.text)} of encrypt time`,
         `AES-GCM: Ascon ${a.small.ratio.text} at ${a.small.size.text} B (setup cost), ${a.large.ratio.text} at ${a.large.size.text} B (AES-NI) = API overhead, not algorithm`,
       ];
     },
@@ -229,6 +309,7 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "feranz",
     section: "feranz",
     target: 40,
+    steps: [step("energy"), step("hybrid"), step("rounding"), step("drift"), step("crlf")],
     notes: (d) => {
       const hash = d.ratios.precision[1];
       return [
@@ -245,6 +326,12 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "feranz",
     section: "feranz",
     target: 40,
+    steps: [
+      step("limits", "Not constant-time; one machine; estimated core cycles"),
+      step("a1"),
+      step("a2"),
+      step("a3", "Then: thank you, Q&A"),
+    ],
     notes: (d) => {
       const g = gapToC(d);
       return [
@@ -260,6 +347,7 @@ export const SLIDES: readonly SlideMeta[] = [
     presenter: "both",
     section: "feranz",
     target: 15,
+    steps: [step("contact", "QR code: repo, data and paper tables")],
     notes: (d) => [`QR = ${d.repo.url}`, "Both: take questions", "Backup: any slide via number keys + Enter"],
   },
 ];

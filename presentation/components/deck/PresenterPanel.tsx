@@ -6,6 +6,10 @@ import { STATE_CLASS, STATE_LABEL, mmss, timeState } from "./timing";
 
 export interface PresenterPanelProps {
   readonly index: number;
+  /** Current build step (0 = title only) and the number of steps. */
+  readonly step: number;
+  readonly steps: number;
+  readonly stepNote: string | undefined;
   readonly running: boolean;
   readonly totalElapsed: number;
   readonly slideElapsed: number;
@@ -41,11 +45,11 @@ export function PresenterPanel(props: PresenterPanelProps) {
   const speaker = meta.presenter === "both" ? `${PRESENTERS.ace.short} & ${PRESENTERS.feranz.short}` : PRESENTERS[meta.presenter].short;
 
   return (
-    <aside aria-label="Presenter notes" className="flex min-h-0 flex-col gap-4 overflow-y-auto border-l-2 border-line bg-elev p-5 text-fg">
+    <aside aria-label="Presenter notes" data-allow-scroll="" className="relative z-10 flex min-h-0 flex-col gap-4 overflow-y-auto border-l-2 border-line bg-elev p-5 text-fg">
       <div className="flex items-baseline justify-between gap-3">
         <div>
           <div className="text-[15px] font-semibold uppercase tracking-wide text-muted">
-            Slide {props.index + 1} / {SLIDES.length}
+            Slide {props.index + 1} / {SLIDES.length} &middot; step {props.step} / {props.steps}
           </div>
           <div className="text-[26px] font-bold leading-tight">{meta.title}</div>
         </div>
@@ -79,6 +83,19 @@ export function PresenterPanel(props: PresenterPanelProps) {
           Close (P)
         </button>
       </div>
+
+      <section aria-label="Current step" className="rounded-xl border-2 border-accent bg-card p-4">
+        <h2 className="mb-1 text-[15px] font-semibold uppercase tracking-wide text-muted">
+          Step {props.step} / {props.steps}
+          {props.step < props.steps ? " · next press reveals step " + String(props.step + 1) : " · next press: next slide"}
+        </h2>
+        <p className="text-[21px] leading-snug">{props.stepNote ?? (props.step === 0 ? "Title only." : "No note for this step.")}</p>
+        <div className="mt-3 flex gap-1" aria-hidden>
+          {Array.from({ length: props.steps }, (_, i) => (
+            <span key={i} className={`h-2 flex-1 rounded-full ${i < props.step ? "bg-accent" : "bg-line"}`} />
+          ))}
+        </div>
+      </section>
 
       <section aria-label="Notes" className="rounded-xl border border-line bg-card p-4">
         <h2 className="mb-2 text-[15px] font-semibold uppercase tracking-wide text-muted">Notes</h2>

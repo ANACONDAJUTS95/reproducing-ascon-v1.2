@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Step } from "../deck/steps";
 
 export interface PairBar {
   readonly label: ReactNode;
@@ -13,14 +14,15 @@ export interface PairBar {
  * Paper vs measured bars, one row per ratio. Each row has its own scale
  * (the ratios differ by an order of magnitude), so compare within a row.
  */
-export function PairBars({ rows }: { rows: readonly PairBar[] }) {
+/** With `steps`, row i is build step steps[i]. */
+export function PairBars({ rows, steps }: { rows: readonly PairBar[]; steps?: readonly string[] }) {
   return (
     <div className="flex flex-col gap-7">
       {rows.map((row, i) => {
         const max = Math.max(row.paper.value, row.measured.value, row.theory?.value ?? 0) * 1.08;
         const frac = (v: number) => v / max;
         return (
-          <div key={i} className="grid grid-cols-[520px_1fr] items-center gap-8">
+          <Step key={i} id={steps?.[i] ?? `row-${i}`} className="grid grid-cols-[520px_1fr] items-center gap-8">
             <div className="text-[28px] font-semibold leading-tight">{row.label}</div>
             <div className="flex flex-col gap-2">
               <Bar fraction={frac(row.paper.value)} color="var(--paper)" dashed={row.paper.approx === true}>
@@ -35,7 +37,7 @@ export function PairBars({ rows }: { rows: readonly PairBar[] }) {
                 </Bar>
               )}
             </div>
-          </div>
+          </Step>
         );
       })}
     </div>

@@ -9,8 +9,9 @@ two presenters). It is a static Next.js site that:
   `../paper/tables` and the KAT files. The one exception is the original
   paper's Table 19 values, which come from `../paper/tables/t2-table19-comparison.md`
   and are labelled "Dobraunig et al. 2021, Table 19";
-- makes no network requests at runtime (no CDN, web fonts or analytics), so it
-  works offline.
+- makes no network requests at runtime (no CDN, remote fonts or analytics), so
+  it works offline. The fonts (IBM Plex Sans and IBM Plex Mono) are bundled
+  from `@fontsource` packages.
 
 It has its own `package.json` and lockfile. The root project does not depend on it.
 
@@ -43,26 +44,47 @@ Web Workers need http.
 
 ## Presenter keys
 
+Each slide reveals its content in steps (fade-up). A "next" key first reveals
+the next step; once a slide is fully revealed, it moves to the next slide.
+
 | Key | Action |
 |---|---|
-| Right, Down, Page Down, Space | next slide |
-| Left, Up, Page Up, Shift+Space | previous slide |
+| Right, Down, Space, Enter, Page Down | next step, then next slide |
+| Left, Up, Backspace, Page Up, Shift+Space | hide the last step, then previous slide |
 | Home / End | first / last slide |
 | number, then Enter | go to that slide |
 | F | fullscreen |
-| P | presenter mode: notes, slide number, presenter, timers, next slide |
+| P | presenter mode: notes, "step x / y" with the current step's note, timers, next slide |
+| M | motion on / off (slide and step animations, animated background) |
 | T | start / reset the timer |
 | L | light / dark theme |
 | ? or H | key help |
 | Esc | close help |
 
-Other ways to move:
+- Keys do nothing while you type in an input (slide 6 demo, slide 7 calculator).
+  Space and Enter on a focused button press that button.
+- Mouse wheel and trackpad never scroll or change slides. The page itself
+  never scrolls.
+- Other ways to move: the small ‹ › buttons by the slide number (bottom
+  right), a click on the left or right edge of the slide, a click on a
+  progress-bar segment, or the controls bar that appears when you move the
+  mouse.
 
-- click the left or right edge of the slide;
-- click a segment of the progress bar;
-- use the controls bar that appears when you move the mouse.
+The URL hash tracks slide and step (`#/6/2` = slide 6, two steps revealed),
+so a link or a reload opens exactly that point.
 
-The URL hash tracks the slide (`#/5`), so a link can open any slide.
+**Motion.** Slides crossfade with a short slide and scale in the direction of
+travel (0.5 s, ease-out). Input is never blocked during a transition. The
+background shows the five 64-bit words of a real p&#185;&#178; run (computed
+with `../src`), drifting at speeds set by each word's rotation amounts, under
+two soft glows. It is calmer on the data-heavy slides (8, 9, 10). It pauses
+while the KAT check (slide 5) or the timing run (slide 9) is running, so it
+does not affect the measurement. If the OS asks for reduced motion, the deck
+starts with motion off; M turns it on or off and is remembered.
+
+**Steps.** The steps of each slide are listed in `content/talk.ts`
+(`steps: [step("id", "note"), …]`); the slide components wrap each element
+in `<Step id="…">`. Each live demo is one step and stays usable.
 
 **Timers.** The timer starts automatically when you leave slide 1. Presenter
 mode shows three timers: this slide, the current presenter's section, and the
@@ -95,7 +117,10 @@ All talk metadata lives in one file: `content/talk.ts`.
   - `presenter`: `"ace"`, `"feranz"` or `"both"`; this is what the badge shows;
   - `section`: whose section timer the slide counts toward;
   - `target`: the target time in seconds;
-  - `notes`: the bullets shown in presenter mode.
+  - `notes`: the bullets shown in presenter mode;
+  - `steps`: the reveal steps, each with an optional note shown in presenter
+    mode while it is the current step;
+  - `calm`: makes the background calmer on that slide.
 - To move a slide to the other presenter, change its `presenter` and `section`.
 - To reorder slides, move the entries. The slide components are looked up by
   `id` in `components/slides/registry.ts`.
@@ -135,13 +160,14 @@ the browser and in the Web Workers unchanged.
 
 ```
 app/                  Next.js entry (layout, page, global styles and theme tokens)
-components/deck/      slide engine: Deck, Stage (16:9 scaling), presenter panel, help
+components/deck/      slide engine: Deck, Stage (16:9 scaling), steps, background, presenter panel, help
 components/slides/    the 13 slides (PartAce.tsx, PartFeranz.tsx) and the registry
 components/widgets/   permutation stepper, KAT check, AEAD demo, workload, charts, timing
 content/talk.ts       presenters, slide order, targets, notes  <- edit this for the split
 content/history-snapshot.json   fallback for the git-history lesson
-lib/                  data types, ../src re-exports, KAT runner, round decomposition
+lib/                  data types, ../src re-exports, KAT runner, round decomposition,
+                      navigation (nav.ts), busy flag that pauses the background (busy.ts)
 scripts/              prebuild (extract.ts reads the repository files)
-tests/                vitest: data extraction and the in-browser code paths
+tests/                vitest: data extraction, in-browser code paths, navigation, steps
 workers/              Web Workers for the KAT check and the timing run
 ```

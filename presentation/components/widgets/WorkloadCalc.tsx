@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { fmt2, workloads, type Workload } from "@/lib/derived";
+import { Step } from "../deck/steps";
 import { Button } from "../ui";
 
 export function WorkloadCalc() {
@@ -13,16 +14,17 @@ export function WorkloadCalc() {
   return (
     <div className="grid h-full grid-cols-[1fr_1fr] content-center gap-14">
       <div className="flex flex-col gap-7">
-        <div className="rounded-2xl border-2 border-line bg-card px-8 py-6">
-          <div className="font-mono text-[84px] font-bold text-theory">
+        <Step id="formula" className="rounded-2xl border-2 border-line bg-card px-8 py-6">
+          <div className="font-mono text-[84px] font-semibold text-theory">
             W = b / (r/8)
           </div>
           <p className="mt-2 text-[30px] leading-snug text-muted">
             permutation rounds per message byte: <span className="text-fg">b</span> rounds per block,{" "}
             <span className="text-fg">r</span>-bit rate (r/8 bytes absorbed per block)
           </p>
-        </div>
+        </Step>
 
+        <Step id="calc" className="flex flex-col gap-7">
         <div className="flex gap-4" role="group" aria-label="Variant">
           {list.map((x, i) => (
             <Button key={x.name} variant={i === selected ? "primary" : "secondary"} aria-pressed={i === selected} onClick={() => setSelected(i)}>
@@ -37,9 +39,11 @@ export function WorkloadCalc() {
             W = {sel.rounds} / ({sel.rateBits}/8) = <span className="text-theory">{fmt2(sel.w)}</span>
           </div>
         </div>
+        </Step>
       </div>
 
       <div className="flex flex-col gap-7">
+        <Step id="calc">
         <table className="w-full border-collapse text-[38px]">
           <thead>
             <tr className="border-b-2 border-line text-left text-[28px] text-muted">
@@ -60,8 +64,9 @@ export function WorkloadCalc() {
             ))}
           </tbody>
         </table>
+        </Step>
 
-        <div className="space-y-4 rounded-2xl border-2 border-line bg-card px-8 py-7 text-[36px]">
+        <Step id="ratios" className="space-y-4 rounded-2xl border-2 border-line bg-card px-8 py-7 text-[36px]">
           <div className="text-[24px] font-semibold uppercase tracking-wide text-muted">Predicted cost ratios (long messages)</div>
           <div className="tabular">
             Ascon-128 / Ascon-128a = {fmt2(w.a128.w)} / {fmt2(w.a128a.w)} = <span className="font-bold text-theory">{fmt2(w.r128over128a)}</span>
@@ -69,7 +74,7 @@ export function WorkloadCalc() {
           <div className="tabular">
             Ascon-Hash / Ascon-128 = {fmt2(w.hash.w)} / {fmt2(w.a128.w)} = <span className="font-bold text-theory">{fmt2(w.hashOver128)}</span>
           </div>
-        </div>
+        </Step>
       </div>
     </div>
   );

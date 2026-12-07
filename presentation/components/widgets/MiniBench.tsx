@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useHoldBusy } from "@/lib/busy";
 import { site } from "@/lib/site";
 import type { BenchWorkerMessage } from "@/workers/bench.worker";
 import { Button, Spinner } from "../ui";
@@ -18,6 +19,8 @@ export function MiniBench() {
   const [result, setResult] = useState<{ readableNs: number; tunedNs: number } | null>(null);
   const worker = useRef<Worker | null>(null);
   const timeout = useRef<number | undefined>(undefined);
+  // Pauses the animated background while the timing runs.
+  useHoldBusy(status === "running");
 
   const readable = site.ts.tiers[1];
   const tuned = site.ts.tiers[2];

@@ -2,14 +2,15 @@
 
 /*
  * Colour tokens. Dark is the default (projector-friendly); light is the
- * toggle. Text colours meet WCAG AA (4.5:1) on the page and on cards
- * (computed with the WCAG 2 relative-luminance formula, page / card):
- *   dark:  fg 16.9/14.5, muted 9.2/7.9, accent 12.8/11.0, paper 11.3/9.8,
- *          measured 8.8/7.6, theory 10.3/8.9, ok 10.9/9.4, bad 6.8/5.9;
- *          button text on accent 11.6
- *   light: fg 18.5/17.4, muted 7.9/7.4, accent 5.5/5.1, paper 5.0/4.7,
- *          measured 5.4/5.0, theory 7.1/6.7, ok 5.0/4.7, bad 6.5/6.1;
- *          button text on accent 5.5
+ * toggle. Text colours meet WCAG AA (4.5:1) on the page, on cards, and on
+ * the worst pixel of the animated background (page + strongest glow + grid
+ * line + glyph). WCAG 2 relative luminance, page / card / worst background:
+ *   dark:  fg 16.9/14.5/12.4, muted 9.2/7.9/6.7, accent 12.8/11.0/9.4,
+ *          paper 11.3/9.8/8.3, measured 8.8/7.6/6.5, theory 10.3/8.9/7.5,
+ *          ok 10.9/9.4/8.0, bad 6.8/5.9/5.0; button text on accent 11.6
+ *   light: fg 18.5/17.4/15.0, muted 7.9/7.4/6.4, accent 7.6/7.1/6.1,
+ *          paper 7.1/6.7/5.7, measured 7.3/6.8/5.9, theory 7.1/6.7/5.7,
+ *          ok 7.1/6.7/5.8, bad 6.5/6.1/5.2; button text on accent 7.6
  * Bit cells are graphics (3:1): bit=1 vs bit=0 is 6.7 (dark) / 4.1 (light);
  * changed bits also get an outline, so colour is not the only cue.
  */
@@ -33,6 +34,10 @@
   --bit-off: #1e2945;
   --bit-changed: #fbbf24;
   --focus: #fde047;
+  /* Background strengths, chosen so text still meets AA on the worst pixel. */
+  --glow-a: color-mix(in srgb, var(--accent) 7%, transparent);
+  --glow-b: color-mix(in srgb, var(--measured) 7%, transparent);
+  --grid-alpha: 0.025;
   color-scheme: dark;
 }
 
@@ -43,18 +48,21 @@
   --border: #c5cedd;
   --fg: #0b1324;
   --muted: #45526a;
-  --accent: #0f766e;
+  --accent: #115e59;
   --accent-ink: #ffffff;
-  --paper: #b45309;
-  --measured: #0e7490;
+  --paper: #92400e;
+  --measured: #155e75;
   --theory: #6d28d9;
-  --ok: #15803d;
-  --warn: #b45309;
+  --ok: #166534;
+  --warn: #92400e;
   --bad: #b91c1c;
   --bit-on: #0e7490;
   --bit-off: #dbe3ef;
   --bit-changed: #d97706;
   --focus: #1d4ed8;
+  --glow-a: color-mix(in srgb, var(--accent) 6%, transparent);
+  --glow-b: color-mix(in srgb, var(--measured) 6%, transparent);
+  --grid-alpha: 0.025;
   color-scheme: light;
 }
 
@@ -73,10 +81,12 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
-  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+  /* IBM Plex, self-hosted through @fontsource (imported in app/layout.tsx). */
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, "SF Mono", Menlo, monospace;
 }
 
+/* The page never scrolls: the 16:9 stage is scaled to fit the window. */
 html,
 body {
   height: 100%;
@@ -84,7 +94,72 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
+  font-weight: 400;
   overflow: hidden;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+}
+
+/* Animated background (components/deck/Background.tsx): soft glows that drift
+   on the compositor (transform only), and a faint grid. */
+.bg-glow {
+  position: absolute;
+  width: 95vmax;
+  height: 95vmax;
+  border-radius: 9999px;
+  will-change: transform, opacity;
+  animation: bg-drift 46s ease-in-out infinite alternate;
+}
+
+.bg-glow-a {
+  left: -32vmax;
+  top: -38vmax;
+}
+
+.bg-glow-b {
+  right: -36vmax;
+  bottom: -42vmax;
+  animation-duration: 58s;
+  animation-direction: alternate-reverse;
+}
+
+.bg-glow-still {
+  animation-play-state: paused;
+}
+
+@keyframes bg-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(9vmax, 7vmax, 0) scale(1.08);
+  }
+}
+
+.bg-grid {
+  opacity: var(--grid-alpha);
+  background-image:
+    linear-gradient(var(--fg) 1px, transparent 1px),
+    linear-gradient(90deg, var(--fg) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 85%);
+}
+
+/* The glyph lanes fade out towards the middle, where the slide content sits. */
+.bg-lanes {
+  mask-image: radial-gradient(ellipse 62% 58% at 50% 52%, rgb(0 0 0 / 0.3), black);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-glow {
+    animation: none;
+  }
 }
 
 /* Visible keyboard focus everywhere (thick, high contrast). */
