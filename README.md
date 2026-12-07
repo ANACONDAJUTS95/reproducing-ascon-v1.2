@@ -123,6 +123,14 @@ probe. Details and all numbers: `reports/milestone-4.md`.
 
 `test/figures-data.test.ts` recomputes every number in T2-T4 from the result files.
 
+## Presentation
+
+`presentation/` holds an interactive slide deck for a 10-minute talk on this study: a static
+Next.js site with its own `package.json`. It runs the code in `src/` in the browser (permutation
+stepper, a KAT subset, an AEAD demo) and reads every number from the committed result files at
+build time. See [`presentation/README.md`](presentation/README.md) for how to run it, the presenter
+keys and deployment.
+
 ## Repository layout
 
 ```
@@ -138,6 +146,7 @@ bench/                config.json (benchmark CPU) and results/ (raw C and TypeSc
 reports/              milestone reports, KAT verification, performance diagnosis
 paper/                generated figures and tables
 docs/                 version-differences.md (v1.2 vs SP 800-232)
+presentation/         slide site for the talk (separate package, see presentation/README.md)
 ```
 
 ## KAT provenance

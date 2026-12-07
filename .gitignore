@@ -6,3 +6,12 @@ coverage/
 .DS_Store
 *.log
 .env
+
+# presentation/ (Next.js site): build outputs and files regenerated on every build
+presentation/node_modules/
+presentation/.next/
+presentation/out/
+presentation/data/
+presentation/public/figures/
+presentation/next-env.d.ts
+presentation/*.tsbuildinfo

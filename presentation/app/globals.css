@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+/*
+ * Colour tokens. Dark is the default (projector-friendly); light is the
+ * toggle. Text colours meet WCAG AA (4.5:1) on the page and on cards
+ * (computed with the WCAG 2 relative-luminance formula, page / card):
+ *   dark:  fg 16.9/14.5, muted 9.2/7.9, accent 12.8/11.0, paper 11.3/9.8,
+ *          measured 8.8/7.6, theory 10.3/8.9, ok 10.9/9.4, bad 6.8/5.9;
+ *          button text on accent 11.6
+ *   light: fg 18.5/17.4, muted 7.9/7.4, accent 5.5/5.1, paper 5.0/4.7,
+ *          measured 5.4/5.0, theory 7.1/6.7, ok 5.0/4.7, bad 6.5/6.1;
+ *          button text on accent 5.5
+ * Bit cells are graphics (3:1): bit=1 vs bit=0 is 6.7 (dark) / 4.1 (light);
+ * changed bits also get an outline, so colour is not the only cue.
+ */
+:root,
+[data-theme="dark"] {
+  --bg: #0b1020;
+  --bg-elev: #131a2e;
+  --card: #161f37;
+  --border: #2c3a5c;
+  --fg: #eef2f8;
+  --muted: #a9b5cc;
+  --accent: #5eead4;
+  --accent-ink: #04201c;
+  --paper: #fbbf24;
+  --measured: #38bdf8;
+  --theory: #c4b5fd;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --bit-on: #38bdf8;
+  --bit-off: #1e2945;
+  --bit-changed: #fbbf24;
+  --focus: #fde047;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #ffffff;
+  --bg-elev: #f3f5f9;
+  --card: #f6f8fc;
+  --border: #c5cedd;
+  --fg: #0b1324;
+  --muted: #45526a;
+  --accent: #0f766e;
+  --accent-ink: #ffffff;
+  --paper: #b45309;
+  --measured: #0e7490;
+  --theory: #6d28d9;
+  --ok: #15803d;
+  --warn: #b45309;
+  --bad: #b91c1c;
+  --bit-on: #0e7490;
+  --bit-off: #dbe3ef;
+  --bit-changed: #d97706;
+  --focus: #1d4ed8;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-elev: var(--bg-elev);
+  --color-card: var(--card);
+  --color-line: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-paper: var(--paper);
+  --color-measured: var(--measured);
+  --color-theory: var(--theory);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+/* Visible keyboard focus everywhere (thick, high contrast). */
+:focus-visible {
+  outline: 4px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  display: inline-block;
+  border-radius: 9999px;
+  border: 0.16em solid var(--border);
+  border-top-color: var(--accent);
+  width: 1em;
+  height: 1em;
+  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+.qr svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}

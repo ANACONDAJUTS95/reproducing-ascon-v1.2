@@ -1,0 +1,8 @@
+{
+  "file": "reports/milestone-4.md",
+  "beforeRef": "4e1064988d6e1f8504595e54dba6b5b78a23d1e9",
+  "afterRef": "1d462c19f7904029c686c190f63e50481ca13739",
+  "rowPattern": "\\| p\\^12 permutation, Uint32Array \\((?:optimized|readable)\\) \\| ([\\d,.]+) \\|",
+  "beforeNs": "8,156",
+  "afterNs": "3,233"
+}
